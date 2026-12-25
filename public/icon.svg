@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#181B1D"/>
+  <rect x="44" y="44" width="424" height="424" rx="72" fill="none" stroke="#3B7A65" stroke-width="18"/>
+  <path d="M168 336V196L256 132L344 196V336" fill="none" stroke="#E6E8EB" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="212" y1="336" x2="300" y2="336" stroke="#3B7A65" stroke-width="22" stroke-linecap="round"/>
+  <text x="256" y="410" text-anchor="middle" font-family="Georgia, serif" font-size="68" font-weight="600" fill="#E6E8EB" letter-spacing="8">DH</text>
+</svg>

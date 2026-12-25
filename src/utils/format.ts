@@ -1,0 +1,189 @@
+import type { OrderStatus, PaymentMethod, PurchaseOrderStatus } from '../types';
+
+export function formatDZD(amount: number, showDecimal = false): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  const formatted = new Intl.NumberFormat('fr-DZ', {
+    minimumFractionDigits: showDecimal ? 2 : 0,
+    maximumFractionDigits: showDecimal ? 2 : 0,
+  })
+    .format(safe)
+    .replace(/\u202f|\u00a0/g, ' ');
+  return `${formatted} DA`;
+}
+
+export function formatNumber(n: number): string {
+  return new Intl.NumberFormat('fr-FR').format(n).replace(/\u202f|\u00a0/g, ' ');
+}
+
+export function formatDateShort(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat('fr-FR', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(d);
+}
+
+export function formatDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
+}
+
+export function formatTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('fr-FR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
+}
+
+export function computeMarginPercent(purchasePrice: number, salePrice: number): number {
+  if (salePrice <= 0) return 0;
+  return Math.round(((salePrice - purchasePrice) / salePrice) * 100);
+}
+
+export function generateBarcode(prefix = '613', existingBarcodes: string[] = []): string {
+  const cleanPrefix = prefix.replace(/\D/g, '').slice(0, 3) || '613';
+  const taken = new Set(existingBarcodes);
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const body = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10)).join('');
+    const code12 = `${cleanPrefix}${body}`;
+    let sum = 0;
+    for (let i = 0; i < 12; i++) {
+      sum += Number(code12[i]) * (i % 2 === 0 ? 1 : 3);
+    }
+    const check = (10 - (sum % 10)) % 10;
+    const candidate = `${code12}${check}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return `${cleanPrefix}${Date.now().toString().slice(-10)}`.slice(0, 13);
+}
+
+const CATEGORY_SKU_CODES: Record<string, string> = {
+  'Vases & Céramique': 'VAS',
+  Luminaires: 'LUM',
+  'Textile & Coussins': 'TEX',
+  'Miroirs & Muraux': 'MIR',
+  'Bougies & Parfums': 'BOU',
+  'Plateaux & Objets': 'PLA',
+  'Mobilier d’appoint': 'MOB',
+  'Arts de la table': 'TAB',
+};
+
+export function generateSku(category: string, existingSkus: string[] = []): string {
+  const code = CATEGORY_SKU_CODES[category] ?? 'ART';
+  const prefix = `DH-${code}-`;
+  const usedNumbers = existingSkus
+    .filter((s) => s.toUpperCase().startsWith(prefix))
+    .map((s) => parseInt(s.slice(prefix.length), 10))
+    .filter((n) => Number.isFinite(n));
+  let next = usedNumbers.length > 0 ? Math.max(...usedNumbers) + 1 : 1;
+  while (existingSkus.some((s) => s.toUpperCase() === `${prefix}${String(next).padStart(3, '0')}`)) {
+    next += 1;
+  }
+  return `${prefix}${String(next).padStart(3, '0')}`;
+}
+
+export function paymentMethodLabel(method: PaymentMethod): string {
+  switch (method) {
+    case 'especes':
+      return 'Espèces';
+    case 'carte':
+      return 'Carte CIB / Edahabia';
+    case 'virement':
+      return 'Virement';
+    case 'cheque':
+      return 'Chèque';
+  }
+}
+
+export function orderStatusLabel(status: OrderStatus): string {
+  switch (status) {
+    case 'en_attente':
+      return 'En attente';
+    case 'commande_fournisseur':
+      return 'Commandé fournisseur';
+    case 'recu_boutique':
+      return 'Reçu en boutique';
+    case 'pret':
+      return 'Prêt';
+    case 'livre':
+      return 'Livré';
+    case 'annule':
+      return 'Annulé';
+  }
+}
+
+export function orderStatusTone(status: OrderStatus): string {
+  switch (status) {
+    case 'livre':
+    case 'pret':
+      return 'text-ok';
+    case 'annule':
+      return 'text-danger';
+    case 'en_attente':
+    case 'commande_fournisseur':
+      return 'text-warn';
+    case 'recu_boutique':
+      return 'text-accent-text';
+  }
+}
+
+export function purchaseOrderStatusLabel(status: PurchaseOrderStatus): string {
+  switch (status) {
+    case 'brouillon':
+      return 'Brouillon';
+    case 'envoye':
+      return 'En attente';
+    case 'recu_partiel':
+      return 'Reçu partiel';
+    case 'recu':
+      return 'Entré en stock';
+  }
+}
+
+export function purchaseOrderStatusTone(status: PurchaseOrderStatus): string {
+  switch (status) {
+    case 'recu':
+      return 'text-ok';
+    case 'envoye':
+    case 'recu_partiel':
+      return 'text-warn';
+    case 'brouillon':
+      return 'text-ink-muted';
+  }
+}
+
+export function exportToCsv(filename: string, headers: string[], rows: (string | number)[][]): void {
+  const escapeCell = (val: string | number) => {
+    const str = String(val ?? '');
+    if (/[;"\n\r]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+  const lines = [headers.map(escapeCell).join(';'), ...rows.map((r) => r.map(escapeCell).join(';'))];
+  const csvContent = '\uFEFF' + lines.join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export function nextId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}

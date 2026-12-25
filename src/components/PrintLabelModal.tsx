@@ -1,0 +1,217 @@
+import { useState } from 'react';
+import { Printer, X } from 'lucide-react';
+import type { LabelFormat, Product, StoreSettings } from '../types';
+import { formatDZD } from '../utils/format';
+import { BarcodeSvg } from './BarcodeSvg';
+
+interface PrintLabelModalProps {
+  product: Product | null;
+  products: Product[];
+  settings: StoreSettings;
+  onSelectProduct: (product: Product) => void;
+  onClose: () => void;
+}
+
+const FORMAT_META: Record<LabelFormat, { label: string; sizeClass: string; barcodeH: number }> = {
+  '40x20': { label: '40 × 20 mm (Petite)', sizeClass: 'w-[190px] min-h-[96px] p-2', barcodeH: 26 },
+  '50x30': { label: '50 × 30 mm (Standard)', sizeClass: 'w-[240px] min-h-[144px] p-3', barcodeH: 38 },
+  '60x40': { label: '60 × 40 mm (Grande)', sizeClass: 'w-[280px] min-h-[184px] p-3.5', barcodeH: 46 },
+};
+
+export function PrintLabelModal({
+  product,
+  products,
+  settings,
+  onSelectProduct,
+  onClose,
+}: PrintLabelModalProps) {
+  const [copies, setCopies] = useState(4);
+  const [format, setFormat] = useState<LabelFormat>(settings.defaultLabelFormat);
+  const [showStore, setShowStore] = useState(true);
+  const [showPrice, setShowPrice] = useState(true);
+  const [showSku, setShowSku] = useState(true);
+
+  if (!product) return null;
+
+  const meta = FORMAT_META[format];
+  const labelCount = Math.max(1, Math.min(24, copies));
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Impression d'étiquettes code-barres"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-line bg-surface text-ink">
+        <div className="flex items-center justify-between border-b border-line px-6 py-4 no-print">
+          <div>
+            <h2 className="text-base font-semibold text-ink">Studio d’étiquettes code-barres</h2>
+            <p className="text-xs text-ink-muted">
+              Optimisé pour imprimante thermique d’étiquettes · {meta.label}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer"
+            className="flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="grid flex-1 grid-cols-1 overflow-y-auto md:grid-cols-12">
+          <div className="space-y-4 border-b border-line p-5 md:col-span-5 md:border-r md:border-b-0 no-print">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-ink">Article</label>
+              <select
+                value={product.id}
+                onChange={(e) => {
+                  const found = products.find((p) => p.id === e.target.value);
+                  if (found) onSelectProduct(found);
+                }}
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink"
+              >
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} — {p.sku}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-ink">Format d’étiquette</label>
+              <div className="grid grid-cols-1 gap-1.5">
+                {(Object.keys(FORMAT_META) as LabelFormat[]).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setFormat(f)}
+                    className={`rounded-md border px-3 py-2 text-left text-xs font-medium transition-colors ${
+                      format === f
+                        ? 'border-accent bg-accent-soft text-accent-text'
+                        : 'border-line bg-canvas text-ink-muted hover:bg-surface-muted hover:text-ink'
+                    }`}
+                  >
+                    {FORMAT_META[f].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-ink">
+                Nombre d’exemplaires (1–24)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={24}
+                value={copies}
+                onChange={(e) => setCopies(Number(e.target.value) || 1)}
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink tabular-nums"
+              />
+            </div>
+
+            <div className="space-y-2 border-t border-line pt-4 text-xs text-ink">
+              <label className="flex items-center gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={showStore}
+                  onChange={(e) => setShowStore(e.target.checked)}
+                  className="accent-accent"
+                />
+                Afficher « {settings.storeName} »
+              </label>
+              <label className="flex items-center gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={showPrice}
+                  onChange={(e) => setShowPrice(e.target.checked)}
+                  className="accent-accent"
+                />
+                Afficher le prix de vente (DA)
+              </label>
+              <label className="flex items-center gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={showSku}
+                  onChange={(e) => setShowSku(e.target.checked)}
+                  className="accent-accent"
+                />
+                Afficher la référence SKU
+              </label>
+            </div>
+          </div>
+
+          <div className="bg-canvas p-6 md:col-span-7">
+            <div className="mb-3 flex items-center justify-between text-xs text-ink-muted no-print">
+              <span>Aperçu de la planche ({labelCount} étiquette{labelCount > 1 ? 's' : ''})</span>
+              <span className="font-mono tabular-nums">{product.barcode}</span>
+            </div>
+            <div className="print-area flex flex-wrap gap-3">
+              {Array.from({ length: labelCount }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className={`flex flex-col justify-between rounded border border-dashed border-[#888F96] bg-white text-[#111111] ${meta.sizeClass}`}
+                >
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      {showStore && (
+                        <span className="font-display text-xs font-semibold tracking-wide">
+                          {settings.storeName}
+                        </span>
+                      )}
+                      {showSku && (
+                        <span className="font-mono text-[9px] text-[#555555]">{product.sku}</span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-[11px] font-semibold leading-tight line-clamp-1">
+                      {product.name}
+                    </div>
+                    {format !== '40x20' && (
+                      <div className="text-[9px] text-[#555555] truncate">{product.variant}</div>
+                    )}
+                  </div>
+
+                  <div className="my-1.5">
+                    <BarcodeSvg value={product.barcode} height={meta.barcodeH} />
+                  </div>
+
+                  {showPrice && (
+                    <div className="text-right font-mono text-sm font-semibold tracking-tight tabular-nums">
+                      {formatDZD(product.salePrice)}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-2 border-t border-line bg-canvas px-6 py-3.5 no-print">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-line-strong bg-transparent px-4 py-2 text-xs font-medium text-ink hover:bg-surface-muted whitespace-nowrap shrink-0"
+          >
+            Fermer
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover whitespace-nowrap shrink-0"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            Lancer l’impression ({labelCount})
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

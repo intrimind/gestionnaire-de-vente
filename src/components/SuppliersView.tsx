@@ -1,0 +1,1103 @@
+import { useMemo, useState } from 'react';
+import { Check, Plus, ScanBarcode, Tag, Trash2 } from 'lucide-react';
+import type {
+  PaymentMethod,
+  Product,
+  PurchaseOrder,
+  PurchaseOrderItem,
+  Supplier,
+} from '../types';
+import {
+  computeMarginPercent,
+  formatDateShort,
+  formatDZD,
+  nextId,
+  paymentMethodLabel,
+  purchaseOrderStatusLabel,
+  purchaseOrderStatusTone,
+} from '../utils/format';
+import { Modal } from './Modal';
+import { ViewModeToggle, type ViewMode } from './ViewModeToggle';
+
+interface SuppliersViewProps {
+  suppliers: Supplier[];
+  purchaseOrders: PurchaseOrder[];
+  products: Product[];
+  productCategories: string[];
+  onSaveSupplier: (supplier: Supplier) => void;
+  onSavePurchaseOrder: (po: PurchaseOrder, receiveNow: boolean) => void;
+  onReceivePurchaseOrder: (poId: string) => void;
+  onOpenLabel: (product: Product) => void;
+}
+
+interface DraftBlLine {
+  localId: string;
+  productId?: string;
+  sku: string;
+  barcode: string;
+  name: string;
+  category: string;
+  unit: string;
+  qty: number;
+  unitCost: number;
+  salePrice: number;
+}
+
+const UNIT_OPTIONS = ['PCS', 'SET', 'CTN', 'LOT', 'BOX', 'pièce'];
+
+function createEmptyLine(): DraftBlLine {
+  return {
+    localId: nextId('bl'),
+    sku: '',
+    barcode: '',
+    name: '',
+    category: '',
+    unit: 'PCS',
+    qty: 1,
+    unitCost: 0,
+    salePrice: 0,
+  };
+}
+
+function poPaymentLabel(method?: PaymentMethod | 'credit'): string {
+  if (!method) return '—';
+  if (method === 'credit') return 'À crédit';
+  return paymentMethodLabel(method);
+}
+
+export function SuppliersView({
+  suppliers,
+  purchaseOrders,
+  products,
+  productCategories,
+  onSaveSupplier,
+  onSavePurchaseOrder,
+  onReceivePurchaseOrder,
+  onOpenLabel,
+}: SuppliersViewProps) {
+  const [tab, setTab] = useState<'bons' | 'fournisseurs'>('bons');
+  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [supModal, setSupModal] = useState(false);
+  const [poModal, setPoModal] = useState(false);
+
+  const [newSup, setNewSup] = useState<Omit<Supplier, 'id'>>({
+    name: '',
+    contactName: '',
+    phone: '+213 ',
+    email: '',
+    city: 'El Eulma',
+    country: 'Algérie',
+    specialty: '',
+    leadTimeDays: 3,
+    notes: '',
+  });
+
+  // BL entry form state
+  const [blSupplierId, setBlSupplierId] = useState('');
+  const [addingSupInline, setAddingSupInline] = useState(false);
+  const [inlineSupName, setInlineSupName] = useState('');
+  const [inlineSupCity, setInlineSupCity] = useState('El Eulma');
+  const [blReference, setBlReference] = useState('');
+  const [blDate, setBlDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [blPaymentMethod, setBlPaymentMethod] = useState<PaymentMethod | 'credit'>('especes');
+  const [blRecordExpense, setBlRecordExpense] = useState(true);
+  const [blReceiveNow, setBlReceiveNow] = useState(true);
+  const [blNotes, setBlNotes] = useState('');
+  const [blLines, setBlLines] = useState<DraftBlLine[]>([createEmptyLine()]);
+  const [quickScan, setQuickScan] = useState('');
+  const [quickPickId, setQuickPickId] = useState('');
+
+  const allCategories = useMemo(
+    () => Array.from(new Set([...productCategories, ...products.map((p) => p.category)])),
+    [productCategories, products]
+  );
+
+  const openBlModal = () => {
+    setBlSupplierId('');
+    setAddingSupInline(false);
+    setInlineSupName('');
+    setInlineSupCity('El Eulma');
+    setBlReference('');
+    setBlDate(new Date().toISOString().slice(0, 10));
+    setBlPaymentMethod('especes');
+    setBlRecordExpense(true);
+    setBlReceiveNow(true);
+    setBlNotes('');
+    setBlLines([createEmptyLine()]);
+    setQuickScan('');
+    setQuickPickId('');
+    setPoModal(true);
+  };
+
+  const handleCreateSupplier = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSup.name.trim()) return;
+    onSaveSupplier({ id: nextId('sup'), ...newSup });
+    setNewSup({
+      name: '',
+      contactName: '',
+      phone: '+213 ',
+      email: '',
+      city: 'El Eulma',
+      country: 'Algérie',
+      specialty: '',
+      leadTimeDays: 3,
+      notes: '',
+    });
+    setSupModal(false);
+  };
+
+  const handleQuickCreateSupplier = () => {
+    const trimmed = inlineSupName.trim();
+    if (!trimmed) return;
+    const created: Supplier = {
+      id: nextId('sup'),
+      name: trimmed,
+      contactName: '',
+      phone: '',
+      email: '',
+      city: inlineSupCity.trim() || 'Algérie',
+      country: 'Algérie',
+      specialty: '',
+      leadTimeDays: 3,
+      notes: '',
+    };
+    onSaveSupplier(created);
+    setBlSupplierId(created.id);
+    setInlineSupName('');
+    setAddingSupInline(false);
+  };
+
+  const updateLine = (localId: string, patch: Partial<DraftBlLine>) => {
+    setBlLines((prev) =>
+      prev.map((line) => {
+        if (line.localId !== localId) return line;
+        const next = { ...line, ...patch };
+        // Auto-link when typing/scanning an existing barcode or SKU
+        if (patch.barcode !== undefined || patch.sku !== undefined) {
+          const code = (patch.barcode ?? '').trim().toLowerCase();
+          const sku = (patch.sku ?? '').trim().toLowerCase();
+          const match = products.find(
+            (p) =>
+              (code && p.barcode.toLowerCase() === code) ||
+              (sku && p.sku.toLowerCase() === sku)
+          );
+          if (match) {
+            return {
+              ...next,
+              productId: match.id,
+              sku: next.sku || match.sku,
+              barcode: next.barcode || match.barcode,
+              name: next.name || match.name,
+              category: next.category || match.category,
+              unit: next.unit || match.unit || 'PCS',
+              unitCost: next.unitCost > 0 ? next.unitCost : match.purchasePrice,
+              salePrice: next.salePrice > 0 ? next.salePrice : match.salePrice,
+            };
+          }
+        }
+        return next;
+      })
+    );
+  };
+
+  const addExistingProductLine = (prod: Product) => {
+    setBlLines((prev) => {
+      const existing = prev.find((l) => l.productId === prod.id);
+      if (existing) {
+        return prev.map((l) => (l.productId === prod.id ? { ...l, qty: l.qty + 1 } : l));
+      }
+      const newLine: DraftBlLine = {
+        localId: nextId('bl'),
+        productId: prod.id,
+        sku: prod.sku,
+        barcode: prod.barcode,
+        name: prod.name,
+        category: prod.category,
+        unit: UNIT_OPTIONS.includes(prod.unit) ? prod.unit : 'PCS',
+        qty: 1,
+        unitCost: prod.purchasePrice,
+        salePrice: prod.salePrice,
+      };
+      // Replace the single initial empty row if untouched
+      if (prev.length === 1 && !prev[0].name && !prev[0].sku && !prev[0].barcode) {
+        return [newLine];
+      }
+      return [...prev, newLine];
+    });
+  };
+
+  const handleQuickScanSubmit = () => {
+    const q = quickScan.trim().toLowerCase();
+    if (!q) return;
+    const match = products.find(
+      (p) => p.barcode.toLowerCase() === q || p.sku.toLowerCase() === q
+    );
+    if (match) {
+      addExistingProductLine(match);
+    } else {
+      const newLine: DraftBlLine = {
+        ...createEmptyLine(),
+        barcode: /^\d{6,}$/.test(quickScan.trim()) ? quickScan.trim() : '',
+        sku: /^\d{6,}$/.test(quickScan.trim()) ? '' : quickScan.trim(),
+      };
+      setBlLines((prev) =>
+        prev.length === 1 && !prev[0].name && !prev[0].sku && !prev[0].barcode
+          ? [newLine]
+          : [...prev, newLine]
+      );
+    }
+    setQuickScan('');
+  };
+
+  const removeLine = (localId: string) => {
+    setBlLines((prev) => {
+      const next = prev.filter((l) => l.localId !== localId);
+      return next.length === 0 ? [createEmptyLine()] : next;
+    });
+  };
+
+  const validLines = blLines.filter((l) => l.name.trim().length > 0 && l.qty > 0);
+  const blTotalCost = validLines.reduce((a, l) => a + l.qty * l.unitCost, 0);
+  const blTotalSale = validLines.reduce((a, l) => a + l.qty * l.salePrice, 0);
+  const blMarginValue = blTotalSale - blTotalCost;
+  const blNewCount = validLines.filter((l) => !l.productId).length;
+
+  const handleSubmitBl = (e: React.FormEvent) => {
+    e.preventDefault();
+    const sup = suppliers.find((s) => s.id === blSupplierId);
+    if (!sup || validLines.length === 0) return;
+
+    const items: PurchaseOrderItem[] = validLines.map((l) => ({
+      productId: l.productId,
+      sku: l.sku.trim(),
+      barcode: l.barcode.trim() || undefined,
+      name: l.name.trim(),
+      category: l.category || allCategories[0] || 'Divers',
+      unit: l.unit || 'PCS',
+      qty: Math.max(1, l.qty),
+      unitCost: Math.max(0, l.unitCost),
+      salePrice: Math.max(0, l.salePrice),
+      isNewProduct: !l.productId,
+    }));
+
+    const po: PurchaseOrder = {
+      id: nextId('po'),
+      reference:
+        blReference.trim() ||
+        `BL-${new Date().getFullYear()}-${String(purchaseOrders.length + 22).padStart(3, '0')}`,
+      date: new Date(`${blDate}T12:00:00`).toISOString(),
+      expectedDate: blDate,
+      supplierId: sup.id,
+      supplierName: sup.name,
+      items,
+      totalCost: blTotalCost,
+      paymentMethod: blPaymentMethod,
+      recordedAsExpense: blReceiveNow ? blRecordExpense : false,
+      status: blReceiveNow ? 'recu' : 'brouillon',
+      notes: blNotes.trim(),
+    };
+
+    onSavePurchaseOrder(po, blReceiveNow);
+    setPoModal(false);
+    setTab('bons');
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">
+            Fournisseurs & Bons d’achat
+          </h1>
+          <p className="mt-1 text-xs text-ink-muted tabular-nums">
+            {suppliers.length} fournisseurs · {purchaseOrders.length} bons saisis ·{' '}
+            {purchaseOrders.filter((p) => p.status !== 'recu').length} en attente de mise en stock
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSupModal(true)}
+            className="rounded-md border border-line bg-surface px-3.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted whitespace-nowrap shrink-0"
+          >
+            Nouveau fournisseur
+          </button>
+          <button
+            type="button"
+            onClick={openBlModal}
+            className="inline-flex items-center gap-1.5 rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover whitespace-nowrap shrink-0"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Saisir un bon d’achat (BL)
+          </button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-md border border-line bg-surface p-1">
+          <button
+            type="button"
+            onClick={() => setTab('bons')}
+            className={`rounded px-3.5 py-1.5 text-xs font-medium whitespace-nowrap ${
+              tab === 'bons'
+                ? 'bg-seg-active text-seg-active-ink'
+                : 'text-ink-muted hover:text-ink'
+            }`}
+          >
+            Bons d’achat / BL ({purchaseOrders.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('fournisseurs')}
+            className={`rounded px-3.5 py-1.5 text-xs font-medium whitespace-nowrap ${
+              tab === 'fournisseurs'
+                ? 'bg-seg-active text-seg-active-ink'
+                : 'text-ink-muted hover:text-ink'
+            }`}
+          >
+            Annuaire ({suppliers.length})
+          </button>
+        </div>
+        {tab === 'fournisseurs' && (
+          <ViewModeToggle value={viewMode} onChange={setViewMode} modes={['grid', 'list']} />
+        )}
+      </div>
+
+      {tab === 'fournisseurs' ? (
+        viewMode === 'grid' ? (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {suppliers.map((sup) => {
+              const totalOrdered = purchaseOrders
+                .filter((po) => po.supplierId === sup.id)
+                .reduce((a, po) => a + po.totalCost, 0);
+              const refsCount = products.filter((p) => p.supplierId === sup.id).length;
+              return (
+                <div key={sup.id} className="rounded-lg border border-line bg-surface p-5">
+                  <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
+                    <div>
+                      <h2 className="text-sm font-semibold text-ink">{sup.name}</h2>
+                      <p className="mt-0.5 text-xs text-ink-muted">
+                        {sup.city}, {sup.country} · Délai moyen {sup.leadTimeDays} j
+                      </p>
+                    </div>
+                    <span className="font-mono text-xs text-ink-muted tabular-nums shrink-0">
+                      {refsCount} réf.
+                    </span>
+                  </div>
+                  <div className="mt-3 space-y-1.5 text-xs">
+                    {sup.specialty && <div className="text-ink">{sup.specialty}</div>}
+                    <div className="text-ink-muted">
+                      {sup.contactName ? `Contact : ${sup.contactName} · ` : ''}
+                      <span className="font-mono">{sup.phone || '—'}</span>
+                    </div>
+                    {sup.email && <div className="text-ink-subtle">{sup.email}</div>}
+                    {sup.notes && <div className="pt-1 text-[11px] text-ink-subtle">{sup.notes}</div>}
+                  </div>
+                  <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-xs">
+                    <span className="text-ink-muted">Total achats enregistrés</span>
+                    <span className="font-mono font-semibold text-ink tabular-nums">
+                      {formatDZD(totalOrdered)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-lg border border-line bg-surface">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-line bg-canvas text-ink-muted">
+                    <th className="px-5 py-3 font-medium">Fournisseur</th>
+                    <th className="px-3 py-3 font-medium">Contact</th>
+                    <th className="px-3 py-3 font-medium">Ville · Pays</th>
+                    <th className="px-3 py-3 text-right font-medium">Délai</th>
+                    <th className="px-5 py-3 text-right font-medium">Volume</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {suppliers.map((sup) => {
+                    const totalOrdered = purchaseOrders
+                      .filter((po) => po.supplierId === sup.id)
+                      .reduce((a, po) => a + po.totalCost, 0);
+                    return (
+                      <tr key={sup.id} className="hover:bg-surface-muted/60">
+                        <td className="px-5 py-3">
+                          <div className="font-medium text-ink">{sup.name}</div>
+                          <div className="text-[11px] text-ink-subtle">{sup.specialty}</div>
+                        </td>
+                        <td className="px-3 py-3 text-ink-muted">
+                          <div>{sup.contactName || '—'}</div>
+                          <div className="font-mono text-[11px] text-ink-subtle">{sup.phone}</div>
+                        </td>
+                        <td className="px-3 py-3 text-ink-muted">
+                          {sup.city}, {sup.country}
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono text-ink-muted tabular-nums">
+                          {sup.leadTimeDays} j
+                        </td>
+                        <td className="px-5 py-3 text-right font-mono font-semibold text-ink tabular-nums">
+                          {formatDZD(totalOrdered)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      ) : (
+        <div className="space-y-4">
+          {purchaseOrders.length === 0 ? (
+            <div className="rounded-lg border border-line bg-surface p-10 text-center">
+              <p className="text-sm font-medium text-ink">Aucun bon d’achat saisi</p>
+              <button
+                type="button"
+                onClick={openBlModal}
+                className="mt-3 rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover"
+              >
+                Saisir un premier bon (BL)
+              </button>
+            </div>
+          ) : (
+            purchaseOrders.map((po) => {
+              const firstLinkedProduct = po.items
+                .map((i) => products.find((p) => p.id === i.productId))
+                .find((p): p is Product => Boolean(p));
+              return (
+                <div key={po.id} className="rounded-lg border border-line bg-surface overflow-hidden">
+                  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line px-5 py-4">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-mono font-semibold text-ink">{po.reference}</span>
+                        <span aria-hidden="true" className="text-line-strong">·</span>
+                        <span className="font-semibold text-ink">{po.supplierName}</span>
+                        <span aria-hidden="true" className="text-line-strong">·</span>
+                        <span className={`font-medium ${purchaseOrderStatusTone(po.status)}`}>
+                          {purchaseOrderStatusLabel(po.status)}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-xs text-ink-muted">
+                        Date {formatDateShort(po.date)} · Règlement : {poPaymentLabel(po.paymentMethod)}
+                        {po.recordedAsExpense ? ' · Comptabilisé en dépense' : ''}
+                        {po.notes ? ` · ${po.notes}` : ''}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {firstLinkedProduct && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenLabel(firstLinkedProduct)}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-line bg-canvas px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted whitespace-nowrap"
+                        >
+                          <Tag className="h-3.5 w-3.5 text-accent-text" />
+                          Étiquettes
+                        </button>
+                      )}
+                      {po.status !== 'recu' && (
+                        <button
+                          type="button"
+                          onClick={() => onReceivePurchaseOrder(po.id)}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-hover whitespace-nowrap"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Entrer en stock
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-line bg-canvas text-ink-subtle text-[11px]">
+                          <th className="px-5 py-2 font-medium">Réf.</th>
+                          <th className="px-3 py-2 font-medium">Code-barres</th>
+                          <th className="px-3 py-2 font-medium">Désignation</th>
+                          <th className="px-3 py-2 text-right font-medium">Qté</th>
+                          <th className="px-3 py-2 text-right font-medium">Prix achat U</th>
+                          <th className="px-3 py-2 text-right font-medium">Prix vente U</th>
+                          <th className="px-5 py-2 text-right font-medium">Montant</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line">
+                        {po.items.map((item, idx) => (
+                          <tr key={`${po.id}-${item.sku || idx}`} className="hover:bg-surface-muted/40">
+                            <td className="px-5 py-2 font-mono text-[11px] text-ink-muted">
+                              {item.sku || '—'}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-[11px] text-ink-subtle tabular-nums">
+                              {item.barcode || '—'}
+                            </td>
+                            <td className="px-3 py-2 text-ink font-medium">
+                              {item.name}
+                              {item.isNewProduct && (
+                                <span className="ml-2 text-[10px] font-normal text-accent-text">
+                                  (nouveau)
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono text-ink tabular-nums whitespace-nowrap">
+                              {item.qty} {item.unit || 'PCS'}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono text-ink-muted tabular-nums whitespace-nowrap">
+                              {formatDZD(item.unitCost)}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono text-ok tabular-nums whitespace-nowrap">
+                              {item.salePrice ? formatDZD(item.salePrice) : '—'}
+                            </td>
+                            <td className="px-5 py-2 text-right font-mono font-semibold text-ink tabular-nums whitespace-nowrap">
+                              {formatDZD(item.qty * item.unitCost)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-6 border-t border-line bg-canvas px-5 py-2.5 text-xs tabular-nums">
+                    <span className="text-ink-muted">
+                      {po.items.reduce((a, i) => a + i.qty, 0)} unité(s)
+                    </span>
+                    <span className="font-semibold text-ink">
+                      Total achat :{' '}
+                      <span className="font-mono text-sm">{formatDZD(po.totalCost)}</span>
+                    </span>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* New Supplier Modal */}
+      <Modal
+        open={supModal}
+        onClose={() => setSupModal(false)}
+        title="Ajouter un fournisseur"
+        maxWidthClass="max-w-lg"
+      >
+        <form onSubmit={handleCreateSupplier} className="space-y-3.5">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-ink">
+                Raison sociale *
+              </label>
+              <input
+                required
+                type="text"
+                value={newSup.name}
+                onChange={(e) => setNewSup({ ...newSup, name: e.target.value })}
+                placeholder="Ex. EURL Alpha Décoration"
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink placeholder:text-ink-subtle"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ink">Interlocuteur</label>
+              <input
+                type="text"
+                value={newSup.contactName}
+                onChange={(e) => setNewSup({ ...newSup, contactName: e.target.value })}
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ink">Téléphone</label>
+              <input
+                type="text"
+                value={newSup.phone}
+                onChange={(e) => setNewSup({ ...newSup, phone: e.target.value })}
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ink">Ville</label>
+              <input
+                type="text"
+                value={newSup.city}
+                onChange={(e) => setNewSup({ ...newSup, city: e.target.value })}
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ink">Pays</label>
+              <input
+                type="text"
+                value={newSup.country}
+                onChange={(e) => setNewSup({ ...newSup, country: e.target.value })}
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-ink">Spécialité</label>
+              <input
+                type="text"
+                value={newSup.specialty}
+                onChange={(e) => setNewSup({ ...newSup, specialty: e.target.value })}
+                placeholder="Ex. Vases, coffrets, petit mobilier, luminaires…"
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink placeholder:text-ink-subtle"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ink">E-mail</label>
+              <input
+                type="email"
+                value={newSup.email}
+                onChange={(e) => setNewSup({ ...newSup, email: e.target.value })}
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ink">
+                Délai moyen (jours)
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={newSup.leadTimeDays}
+                onChange={(e) =>
+                  setNewSup({ ...newSup, leadTimeDays: Number(e.target.value) || 3 })
+                }
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink"
+              />
+              <p className="mt-1 text-[10px] text-ink-subtle">
+                Optionnel — utile uniquement si le fournisseur livre après commande.
+              </p>
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 border-t border-line pt-4">
+            <button
+              type="button"
+              onClick={() => setSupModal(false)}
+              className="rounded-md border border-line-strong px-4 py-2 text-xs font-medium text-ink hover:bg-surface-muted"
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              className="rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover"
+            >
+              Ajouter
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* New Supplier Purchase Slip (BL) Modal */}
+      <Modal
+        open={poModal}
+        onClose={() => setPoModal(false)}
+        title="Saisir un bon d’achat (BL fournisseur)"
+        subtitle="Recopiez directement les lignes de votre bon papier (ex. El Eulma) : les nouveaux articles seront créés automatiquement et les existants seront réapprovisionnés."
+        maxWidthClass="max-w-6xl"
+      >
+        <form onSubmit={handleSubmitBl} className="space-y-4">
+          {/* Header fields mirroring the paper BL */}
+          <div className="grid grid-cols-1 gap-3.5 rounded-md border border-line bg-canvas p-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="lg:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-ink">Fournisseur *</label>
+              {!addingSupInline ? (
+                <div className="flex gap-1.5">
+                  <select
+                    required
+                    value={blSupplierId}
+                    onChange={(e) => setBlSupplierId(e.target.value)}
+                    className="flex-1 rounded-md border border-line bg-surface px-3 py-2 text-xs text-ink"
+                  >
+                    <option value="">Choisir un fournisseur…</option>
+                    {suppliers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.city})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setAddingSupInline(true)}
+                    title="Ajouter un nouveau fournisseur"
+                    className="rounded-md border border-line bg-surface px-2.5 text-ink-muted hover:bg-surface-muted hover:text-ink"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  <input
+                    type="text"
+                    value={inlineSupName}
+                    onChange={(e) => setInlineSupName(e.target.value)}
+                    placeholder="Nom fournisseur (ex. Alpha Décor)"
+                    className="min-w-[150px] flex-1 rounded-md border border-line bg-surface px-2.5 py-2 text-xs text-ink placeholder:text-ink-subtle"
+                  />
+                  <input
+                    type="text"
+                    value={inlineSupCity}
+                    onChange={(e) => setInlineSupCity(e.target.value)}
+                    placeholder="Ville"
+                    className="w-24 rounded-md border border-line bg-surface px-2.5 py-2 text-xs text-ink placeholder:text-ink-subtle"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleQuickCreateSupplier}
+                    className="rounded-md bg-accent px-2.5 py-2 text-xs font-medium text-white"
+                  >
+                    OK
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAddingSupInline(false)}
+                    className="rounded-md border border-line px-2 py-2 text-xs text-ink-muted"
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ink">N° du bon (BL)</label>
+              <input
+                type="text"
+                value={blReference}
+                onChange={(e) => setBlReference(e.target.value)}
+                placeholder="Ex. BL24/25670"
+                className="w-full rounded-md border border-line bg-surface px-3 py-2 font-mono text-xs text-ink placeholder:font-sans placeholder:text-ink-subtle"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ink">Date du bon</label>
+              <input
+                type="date"
+                value={blDate}
+                onChange={(e) => setBlDate(e.target.value)}
+                className="w-full rounded-md border border-line bg-surface px-3 py-2 text-xs text-ink"
+              />
+            </div>
+            <div className="lg:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-ink">Mode de règlement</label>
+              <select
+                value={blPaymentMethod}
+                onChange={(e) => {
+                  const val = e.target.value as PaymentMethod | 'credit';
+                  setBlPaymentMethod(val);
+                  if (val === 'credit') setBlRecordExpense(false);
+                  else setBlRecordExpense(true);
+                }}
+                className="w-full rounded-md border border-line bg-surface px-3 py-2 text-xs text-ink"
+              >
+                <option value="especes">Espèces (payé comptant)</option>
+                <option value="virement">Virement bancaire / CCP</option>
+                <option value="carte">Carte CIB / Edahabia</option>
+                <option value="cheque">Chèque</option>
+                <option value="credit">À crédit (non encore payé)</option>
+              </select>
+            </div>
+            <div className="flex items-end lg:col-span-2">
+              <label className="flex items-center gap-2 pb-2 text-xs text-ink-muted">
+                <input
+                  type="checkbox"
+                  checked={blRecordExpense}
+                  disabled={!blReceiveNow}
+                  onChange={(e) => setBlRecordExpense(e.target.checked)}
+                  className="rounded border-line accent-accent"
+                />
+                Enregistrer aussi le total dans les dépenses comptables
+              </label>
+            </div>
+          </div>
+
+          {/* Quick add existing product / barcode scanner */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+              <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-accent-text" />
+              <input
+                type="text"
+                value={quickScan}
+                onChange={(e) => setQuickScan(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleQuickScanSubmit();
+                  }
+                }}
+                placeholder="Scanner un code-barres…"
+                className="w-full rounded-md border border-accent/50 bg-canvas py-1.5 pl-8 pr-3 font-mono text-xs text-ink placeholder:font-sans placeholder:text-ink-subtle"
+              />
+            </div>
+            <select
+              value={quickPickId}
+              onChange={(e) => {
+                const id = e.target.value;
+                setQuickPickId('');
+                const found = products.find((p) => p.id === id);
+                if (found) addExistingProductLine(found);
+              }}
+              className="min-w-[220px] flex-1 rounded-md border border-line bg-canvas px-3 py-1.5 text-xs text-ink"
+            >
+              <option value="">+ Ajouter un article déjà en stock…</option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.sku} · stock {p.stock})
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setBlLines((prev) => [...prev, createEmptyLine()])}
+              className="inline-flex items-center gap-1 rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted whitespace-nowrap"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Nouvelle ligne
+            </button>
+          </div>
+
+          {/* Paper BL table */}
+          <div className="overflow-x-auto rounded-md border border-line bg-surface">
+            <table className="w-full min-w-[920px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-line bg-canvas text-[11px] font-medium text-ink-muted">
+                  <th className="w-28 px-2.5 py-2.5">REF</th>
+                  <th className="w-32 px-2 py-2.5">CODE (barres)</th>
+                  <th className="min-w-[170px] px-2 py-2.5">DÉSIGNATION *</th>
+                  <th className="w-36 px-2 py-2.5">Catégorie</th>
+                  <th className="w-16 px-2 py-2.5 text-right">Qté *</th>
+                  <th className="w-20 px-2 py-2.5">Unité</th>
+                  <th className="w-28 px-2 py-2.5 text-right">Prix achat U</th>
+                  <th className="w-28 px-2 py-2.5 text-right">Prix vente U</th>
+                  <th className="w-24 px-2 py-2.5 text-right">Montant</th>
+                  <th className="w-9 px-2 py-2.5" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {blLines.map((line) => {
+                  const matchedProd = line.productId
+                    ? products.find((p) => p.id === line.productId)
+                    : undefined;
+                  const marginPct = computeMarginPercent(line.unitCost, line.salePrice);
+                  return (
+                    <tr key={line.localId} className="align-top">
+                      <td className="px-2.5 py-2">
+                        <input
+                          type="text"
+                          value={line.sku}
+                          onChange={(e) => updateLine(line.localId, { sku: e.target.value })}
+                          placeholder="Auto"
+                          aria-label="Référence article"
+                          className="w-full rounded border border-line bg-canvas px-2 py-1.5 font-mono text-[11px] text-ink placeholder:font-sans placeholder:text-ink-subtle"
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <input
+                          type="text"
+                          value={line.barcode}
+                          onChange={(e) => updateLine(line.localId, { barcode: e.target.value })}
+                          placeholder="Scan ou auto"
+                          aria-label="Code-barres article"
+                          className="w-full rounded border border-line bg-canvas px-2 py-1.5 font-mono text-[11px] text-ink placeholder:font-sans placeholder:text-ink-subtle"
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <input
+                          type="text"
+                          value={line.name}
+                          onChange={(e) => updateLine(line.localId, { name: e.target.value })}
+                          placeholder="Ex. Vase, Coffret…"
+                          aria-label="Désignation article"
+                          className="w-full rounded border border-line bg-canvas px-2 py-1.5 text-xs text-ink placeholder:text-ink-subtle"
+                        />
+                        <div className="mt-1 flex items-center gap-2 text-[10px]">
+                          {matchedProd ? (
+                            <>
+                              <span className="text-ok">
+                                Existant · stock {matchedProd.stock} → {matchedProd.stock + line.qty}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => updateLine(line.localId, { productId: undefined })}
+                                className="text-ink-subtle hover:text-ink hover:underline"
+                              >
+                                Détacher
+                              </button>
+                            </>
+                          ) : (
+                            <span className="text-accent-text">
+                              Nouvel article (créé au stock)
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-2 py-2">
+                        <select
+                          value={line.category}
+                          onChange={(e) => updateLine(line.localId, { category: e.target.value })}
+                          aria-label="Catégorie article"
+                          className="w-full rounded border border-line bg-canvas px-1.5 py-1.5 text-[11px] text-ink"
+                        >
+                          <option value="">Choisir…</option>
+                          {allCategories.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-2 py-2">
+                        <input
+                          type="number"
+                          min={1}
+                          value={line.qty}
+                          onChange={(e) =>
+                            updateLine(line.localId, { qty: Math.max(1, Number(e.target.value) || 1) })
+                          }
+                          aria-label="Quantité"
+                          className="w-full rounded border border-line bg-canvas px-2 py-1.5 text-right font-mono text-xs text-ink tabular-nums"
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <select
+                          value={line.unit}
+                          onChange={(e) => updateLine(line.localId, { unit: e.target.value })}
+                          aria-label="Unité"
+                          className="w-full rounded border border-line bg-canvas px-1.5 py-1.5 text-[11px] text-ink"
+                        >
+                          {UNIT_OPTIONS.map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-2 py-2">
+                        <input
+                          type="number"
+                          min={0}
+                          value={line.unitCost || ''}
+                          onChange={(e) =>
+                            updateLine(line.localId, { unitCost: Math.max(0, Number(e.target.value) || 0) })
+                          }
+                          placeholder="0"
+                          aria-label="Prix d’achat unitaire"
+                          className="w-full rounded border border-line bg-canvas px-2 py-1.5 text-right font-mono text-xs text-ink tabular-nums"
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <input
+                          type="number"
+                          min={0}
+                          value={line.salePrice || ''}
+                          onChange={(e) =>
+                            updateLine(line.localId, { salePrice: Math.max(0, Number(e.target.value) || 0) })
+                          }
+                          placeholder="Optionnel"
+                          aria-label="Prix de vente unitaire"
+                          className="w-full rounded border border-line bg-canvas px-2 py-1.5 text-right font-mono text-xs text-ink placeholder:font-sans placeholder:text-ink-subtle tabular-nums"
+                        />
+                        {line.salePrice > 0 && line.unitCost > 0 && (
+                          <div
+                            className={`mt-1 text-right font-mono text-[10px] tabular-nums ${
+                              marginPct >= 0 ? 'text-ok' : 'text-danger'
+                            }`}
+                          >
+                            Marge {marginPct}%
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-2 py-3 text-right font-mono font-semibold text-ink tabular-nums whitespace-nowrap">
+                        {formatDZD(line.qty * line.unitCost)}
+                      </td>
+                      <td className="px-2 py-2 text-right">
+                        <button
+                          type="button"
+                          onClick={() => removeLine(line.localId)}
+                          aria-label="Supprimer cette ligne"
+                          className="rounded p-1.5 text-ink-subtle hover:bg-surface-muted hover:text-danger"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ink">Notes / remarques</label>
+              <input
+                type="text"
+                value={blNotes}
+                onChange={(e) => setBlNotes(e.target.value)}
+                placeholder="Ex. Transport, remise grossiste, état des cartons…"
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink placeholder:text-ink-subtle"
+              />
+            </div>
+            <div className="flex items-end">
+              <label className="flex items-center gap-2 pb-2 text-xs font-medium text-ink">
+                <input
+                  type="checkbox"
+                  checked={blReceiveNow}
+                  onChange={(e) => setBlReceiveNow(e.target.checked)}
+                  className="rounded border-line accent-accent"
+                />
+                Entrer immédiatement en stock
+                {blNewCount > 0 ? ` (${blNewCount} nouveau${blNewCount > 1 ? 'x' : ''} article${blNewCount > 1 ? 's' : ''})` : ''}
+              </label>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
+            <div className="flex flex-wrap items-center gap-5 text-xs tabular-nums">
+              <div>
+                <span className="text-ink-muted">Total achat (BL) : </span>
+                <span className="font-mono text-base font-semibold text-ink">
+                  {formatDZD(blTotalCost)}
+                </span>
+              </div>
+              {blTotalSale > 0 && (
+                <>
+                  <div>
+                    <span className="text-ink-muted">Valeur vente : </span>
+                    <span className="font-mono font-semibold text-ok">
+                      {formatDZD(blTotalSale)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-ink-muted">Marge estimée : </span>
+                    <span
+                      className={`font-mono font-semibold ${
+                        blMarginValue >= 0 ? 'text-accent-text' : 'text-danger'
+                      }`}
+                    >
+                      {formatDZD(blMarginValue)}
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setPoModal(false)}
+                className="rounded-md border border-line-strong px-4 py-2 text-xs font-medium text-ink hover:bg-surface-muted"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={!blSupplierId || validLines.length === 0}
+                className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-45"
+              >
+                {blReceiveNow ? 'Enregistrer & entrer en stock' : 'Enregistrer en brouillon'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

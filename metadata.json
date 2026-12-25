@@ -1,0 +1,6 @@
+{
+  "name": "Décor Home Gestion",
+  "description": "Logiciel de gestion complet en français pour le magasin Décor Home : caisse avec douchette et tickets, stock et étiquettes code-barres, commandes clients, devis, fichier client, fournisseurs et comptabilité en DZD.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

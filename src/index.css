@@ -1,0 +1,171 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Semantic design tokens — Light mode (soft calm stone gray) */
+:root {
+  color-scheme: light;
+  --app-canvas: #F0F1EE;
+  --app-surface: #FFFFFF;
+  --app-surface-muted: #E6E8E4;
+  --app-line: #D4D8D2;
+  --app-line-strong: #BEC3BC;
+
+  --app-sidebar: #1D2124;
+  --app-sidebar-hover: #292E32;
+  --app-sidebar-line: #31373C;
+
+  --app-ink: #1C2023;
+  --app-ink-muted: #4E555C;
+  --app-ink-subtle: #646C74;
+
+  --app-accent: #26604E;
+  --app-accent-hover: #1E4D3E;
+  --app-accent-soft: #E1EDE8;
+  --app-accent-text: #1F5745;
+
+  --app-ok: #15803D;
+  --app-warn: #A16207;
+  --app-danger: #B91C1C;
+
+  --app-chart-bar: #C8D0CC;
+  --app-btn-active-bg: #1C2023;
+  --app-btn-active-ink: #FFFFFF;
+  --app-scroll-thumb: #BFC4BD;
+  --app-scroll-thumb-hover: #A3A9A0;
+}
+
+/* Dark mode (soothing charcoal slate gray) */
+.dark {
+  color-scheme: dark;
+  --app-canvas: #1E2124;
+  --app-surface: #25292D;
+  --app-surface-muted: #2D3237;
+  --app-line: #353B41;
+  --app-line-strong: #454D55;
+
+  --app-sidebar: #181B1D;
+  --app-sidebar-hover: #24282C;
+  --app-sidebar-line: #2C3136;
+
+  --app-ink: #E6E8EB;
+  --app-ink-muted: #A6ADB5;
+  --app-ink-subtle: #959DA6;
+
+  --app-accent: #3B7A65;
+  --app-accent-hover: #316654;
+  --app-accent-soft: #22352E;
+  --app-accent-text: #7EC4AB;
+
+  --app-ok: #5CC287;
+  --app-warn: #E0A958;
+  --app-danger: #E27A7A;
+
+  --app-chart-bar: #3D464D;
+  --app-btn-active-bg: #E6E8EB;
+  --app-btn-active-ink: #181B1D;
+  --app-scroll-thumb: #3B4249;
+  --app-scroll-thumb-hover: #4E5760;
+}
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: var(--app-canvas);
+  --color-surface: var(--app-surface);
+  --color-surface-muted: var(--app-surface-muted);
+  --color-line: var(--app-line);
+  --color-line-strong: var(--app-line-strong);
+
+  --color-sidebar: var(--app-sidebar);
+  --color-sidebar-hover: var(--app-sidebar-hover);
+  --color-sidebar-line: var(--app-sidebar-line);
+
+  --color-ink: var(--app-ink);
+  --color-ink-muted: var(--app-ink-muted);
+  --color-ink-subtle: var(--app-ink-subtle);
+
+  --color-accent: var(--app-accent);
+  --color-accent-hover: var(--app-accent-hover);
+  --color-accent-soft: var(--app-accent-soft);
+  --color-accent-text: var(--app-accent-text);
+
+  --color-ok: var(--app-ok);
+  --color-warn: var(--app-warn);
+  --color-danger: var(--app-danger);
+
+  --color-chart-bar: var(--app-chart-bar);
+  --color-seg-active: var(--app-btn-active-bg);
+  --color-seg-active-ink: var(--app-btn-active-ink);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--app-canvas);
+    color: var(--app-ink);
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--app-accent);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--app-scroll-thumb);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--app-scroll-thumb-hover);
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+    color-scheme: light !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible !important;
+  }
+  .print-area {
+    position: fixed !important;
+    inset: 0 !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    z-index: 9999 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
