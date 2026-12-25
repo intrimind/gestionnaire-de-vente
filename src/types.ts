@@ -191,6 +191,7 @@ export interface StoreSettings {
   cashDrawerOpening: number;
   autoPrintReceipt: boolean;
   scannerEnterSubmit: boolean;
+  managerPasswordHash?: string;
 }
 
 export interface AppState {

@@ -25,7 +25,7 @@ export function PrintLabelModal({
   onSelectProduct,
   onClose,
 }: PrintLabelModalProps) {
-  const [copies, setCopies] = useState(4);
+  const [copies, setCopies] = useState(1);
   const [format, setFormat] = useState<LabelFormat>(settings.defaultLabelFormat);
   const [showStore, setShowStore] = useState(true);
   const [showPrice, setShowPrice] = useState(true);

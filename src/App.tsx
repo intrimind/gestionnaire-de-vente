@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import {
   ClipboardList,
   LayoutDashboard,
+  Lock,
   Menu,
   Moon,
   Package,
@@ -37,7 +38,7 @@ import type {
   UserRole,
 } from './types';
 import { INITIAL_STATE } from './data/seed';
-import { formatDZD, generateBarcode, generateSku, nextId } from './utils/format';
+import { formatDZD, generateBarcode, generateSku, hashPassword, nextId } from './utils/format';
 import { DashboardView } from './components/DashboardView';
 import { PosView } from './components/PosView';
 import { StockView } from './components/StockView';
@@ -50,6 +51,7 @@ import { PrintReceiptModal } from './components/PrintReceiptModal';
 import { PrintLabelModal } from './components/PrintLabelModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { Modal } from './components/Modal';
 
 const STORAGE_KEY = 'decor-home-state-v1';
 const THEME_KEY = 'decor-home-theme';
@@ -121,6 +123,11 @@ export default function App() {
   const [labelProduct, setLabelProduct] = useState<Product | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
+  const [unlockModalOpen, setUnlockModalOpen] = useState(false);
+  const [unlockInput, setUnlockInput] = useState('');
+  const [unlockError, setUnlockError] = useState('');
+  const [unlockBusy, setUnlockBusy] = useState(false);
+
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -163,6 +170,48 @@ export default function App() {
   const navigate = (section: NavSection) => {
     setActiveNav(section);
     setMobileMenuOpen(false);
+  };
+
+  const handleRequestRole = (targetRole: UserRole) => {
+    if (targetRole === role) return;
+    if (targetRole === 'vendeur') {
+      setRole('vendeur');
+      if (state.settings.managerPasswordHash) {
+        notify('Mode Vendeur activé — accès Gérant verrouillé.', 'ok');
+      }
+      return;
+    }
+    if (state.settings.managerPasswordHash) {
+      setUnlockInput('');
+      setUnlockError('');
+      setUnlockModalOpen(true);
+      setMobileMenuOpen(false);
+    } else {
+      setRole('gerant');
+    }
+  };
+
+  const handleUnlockGerant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!unlockInput) {
+      setUnlockError('Veuillez saisir le mot de passe Gérant.');
+      return;
+    }
+    setUnlockBusy(true);
+    try {
+      const hash = await hashPassword(unlockInput);
+      if (hash === state.settings.managerPasswordHash) {
+        setRole('gerant');
+        setUnlockModalOpen(false);
+        setUnlockInput('');
+        setUnlockError('');
+        notify('Session Gérant déverrouillée.', 'ok');
+      } else {
+        setUnlockError('Mot de passe incorrect.');
+      }
+    } finally {
+      setUnlockBusy(false);
+    }
   };
 
   const handleCompleteSale = (sale: Sale) => {
@@ -694,18 +743,21 @@ export default function App() {
           <div className="grid grid-cols-2 gap-1 rounded-md bg-black/25 p-1">
             <button
               type="button"
-              onClick={() => setRole('gerant')}
-              className={`rounded px-2 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+              onClick={() => handleRequestRole('gerant')}
+              className={`inline-flex items-center justify-center gap-1 rounded px-2 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
                 role === 'gerant'
                   ? 'bg-[#2D3237] text-[#E6E8EB]'
                   : 'text-[#959DA6] hover:text-[#E6E8EB]'
               }`}
             >
+              {role === 'vendeur' && state.settings.managerPasswordHash && (
+                <Lock className="h-3 w-3 shrink-0" />
+              )}
               Gérant
             </button>
             <button
               type="button"
-              onClick={() => setRole('vendeur')}
+              onClick={() => handleRequestRole('vendeur')}
               className={`rounded px-2 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
                 role === 'vendeur'
                   ? 'bg-[#2D3237] text-[#E6E8EB]'
@@ -910,6 +962,61 @@ export default function App() {
         onSelectProduct={setLabelProduct}
         onClose={() => setLabelProduct(null)}
       />
+
+      {/* Manager Password Modal */}
+      <Modal
+        open={unlockModalOpen}
+        onClose={() => {
+          setUnlockModalOpen(false);
+          setUnlockInput('');
+          setUnlockError('');
+        }}
+        title="Accès Gérant"
+        subtitle="Saisissez le mot de passe pour déverrouiller les fonctions de gestion."
+        maxWidthClass="max-w-sm"
+      >
+        <form onSubmit={handleUnlockGerant} className="space-y-4">
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-ink">
+              Mot de passe Gérant
+            </label>
+            <input
+              type="password"
+              autoFocus
+              value={unlockInput}
+              onChange={(e) => {
+                setUnlockInput(e.target.value);
+                setUnlockError('');
+              }}
+              placeholder="Entrez votre mot de passe"
+              className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink placeholder:text-ink-subtle"
+            />
+            {unlockError && (
+              <p className="mt-1.5 text-xs font-medium text-danger">{unlockError}</p>
+            )}
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setUnlockModalOpen(false);
+                setUnlockInput('');
+                setUnlockError('');
+              }}
+              className="rounded-md border border-line-strong bg-transparent px-3.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted"
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              disabled={unlockBusy}
+              className="rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50"
+            >
+              Déverrouiller
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Toast Notification */}
       {toast && (

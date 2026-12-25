@@ -150,9 +150,6 @@ export function PrintReceiptModal({ sale, settings, onClose }: PrintReceiptModal
             <div className="mt-2.5 text-center text-[9.5px] leading-snug text-[#444444] whitespace-pre-line">
               {settings.receiptFooter}
             </div>
-            <div className="mt-2 text-center text-[9px] text-[#666666]">
-              RC : {settings.rc} · NIF : {settings.nif}
-            </div>
           </div>
         </div>
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Plus, Printer, RotateCcw, ScanBarcode, Tag, Trash2 } from 'lucide-react';
+import { Lock, Plus, Printer, RotateCcw, ScanBarcode, Tag, Trash2 } from 'lucide-react';
 import type { LabelFormat, Product, Sale, StoreSettings } from '../types';
+import { hashPassword } from '../utils/format';
 
 interface SettingsViewProps {
   settings: StoreSettings;
@@ -43,10 +44,88 @@ export function SettingsView({
   const [newProdCat, setNewProdCat] = useState('');
   const [newExpCat, setNewExpCat] = useState('');
 
+  const [currentPwd, setCurrentPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+  const [pwdError, setPwdError] = useState('');
+  const [pwdBusy, setPwdBusy] = useState(false);
+
+  const hasManagerPassword = Boolean(settings.managerPasswordHash);
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdateSettings(draft);
+    onUpdateSettings({
+      ...draft,
+      managerPasswordHash: settings.managerPasswordHash,
+    });
     onNotify('Paramètres Décor Home enregistrés.', 'ok');
+  };
+
+  const handleSavePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdError('');
+
+    if (hasManagerPassword) {
+      if (!currentPwd) {
+        setPwdError('Veuillez saisir le mot de passe actuel.');
+        return;
+      }
+      const currentHash = await hashPassword(currentPwd);
+      if (currentHash !== settings.managerPasswordHash) {
+        setPwdError('Mot de passe actuel incorrect.');
+        return;
+      }
+    }
+
+    if (newPwd.trim().length < 4) {
+      setPwdError('Le nouveau mot de passe doit contenir au moins 4 caractères.');
+      return;
+    }
+
+    if (newPwd !== confirmPwd) {
+      setPwdError('Les deux mots de passe ne correspondent pas.');
+      return;
+    }
+
+    setPwdBusy(true);
+    try {
+      const nextHash = await hashPassword(newPwd);
+      onUpdateSettings({ ...settings, managerPasswordHash: nextHash });
+      setCurrentPwd('');
+      setNewPwd('');
+      setConfirmPwd('');
+      onNotify(
+        hasManagerPassword
+          ? 'Mot de passe Gérant mis à jour.'
+          : 'Mot de passe Gérant activé. Il sera demandé à chaque passage vers Gérant.',
+        'ok'
+      );
+    } finally {
+      setPwdBusy(false);
+    }
+  };
+
+  const handleRemovePassword = async () => {
+    setPwdError('');
+    if (!currentPwd) {
+      setPwdError('Saisissez le mot de passe actuel pour le désactiver.');
+      return;
+    }
+    setPwdBusy(true);
+    try {
+      const currentHash = await hashPassword(currentPwd);
+      if (currentHash !== settings.managerPasswordHash) {
+        setPwdError('Mot de passe actuel incorrect.');
+        return;
+      }
+      onUpdateSettings({ ...settings, managerPasswordHash: undefined });
+      setCurrentPwd('');
+      setNewPwd('');
+      setConfirmPwd('');
+      onNotify('Protection par mot de passe désactivée.', 'warn');
+    } finally {
+      setPwdBusy(false);
+    }
   };
 
   const handleAddProdCat = () => {
@@ -129,26 +208,6 @@ export function SettingsView({
                   value={draft.wilaya}
                   onChange={(e) => setDraft({ ...draft, wilaya: e.target.value })}
                   className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-ink">
-                  Registre de commerce (RC)
-                </label>
-                <input
-                  type="text"
-                  value={draft.rc}
-                  onChange={(e) => setDraft({ ...draft, rc: e.target.value })}
-                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-ink">NIF</label>
-                <input
-                  type="text"
-                  value={draft.nif}
-                  onChange={(e) => setDraft({ ...draft, nif: e.target.value })}
-                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -359,6 +418,108 @@ export function SettingsView({
           </div>
         </div>
       </form>
+
+      {/* Sécurité & mot de passe Gérant */}
+      <section className="rounded-lg border border-line bg-surface p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <Lock className="h-4 w-4 text-accent-text" />
+              Sécurité & mot de passe Gérant
+            </h2>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Demandé à chaque bascule du mode Vendeur vers le mode Gérant (Fournisseurs,
+              Comptabilité, Paramètres). Le passage de Gérant vers Vendeur reste immédiat.
+            </p>
+          </div>
+          <span
+            className={`text-xs font-medium ${hasManagerPassword ? 'text-ok' : 'text-ink-subtle'}`}
+          >
+            {hasManagerPassword ? 'Protection active' : 'Non défini'}
+          </span>
+        </div>
+
+        <form onSubmit={handleSavePassword} className="mt-4 max-w-2xl space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {hasManagerPassword && (
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-medium text-ink">
+                  Mot de passe actuel
+                </label>
+                <input
+                  type="password"
+                  value={currentPwd}
+                  onChange={(e) => {
+                    setCurrentPwd(e.target.value);
+                    setPwdError('');
+                  }}
+                  autoComplete="current-password"
+                  placeholder="Saisissez le mot de passe actuel"
+                  className="w-full max-w-sm rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink placeholder:text-ink-subtle"
+                />
+              </div>
+            )}
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ink">
+                {hasManagerPassword ? 'Nouveau mot de passe' : 'Mot de passe Gérant'}
+              </label>
+              <input
+                type="password"
+                value={newPwd}
+                onChange={(e) => {
+                  setNewPwd(e.target.value);
+                  setPwdError('');
+                }}
+                autoComplete="new-password"
+                placeholder="Minimum 4 caractères"
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink placeholder:text-ink-subtle"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ink">
+                Confirmer le mot de passe
+              </label>
+              <input
+                type="password"
+                value={confirmPwd}
+                onChange={(e) => {
+                  setConfirmPwd(e.target.value);
+                  setPwdError('');
+                }}
+                autoComplete="new-password"
+                placeholder="Retapez le mot de passe"
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink placeholder:text-ink-subtle"
+              />
+            </div>
+          </div>
+
+          {pwdError && <p className="text-xs font-medium text-danger">{pwdError}</p>}
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="submit"
+              disabled={pwdBusy}
+              className="rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50"
+            >
+              {hasManagerPassword ? 'Mettre à jour le mot de passe' : 'Activer le mot de passe'}
+            </button>
+            {hasManagerPassword && (
+              <button
+                type="button"
+                disabled={pwdBusy}
+                onClick={handleRemovePassword}
+                className="rounded-md border border-line-strong bg-transparent px-4 py-2 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-danger disabled:opacity-50"
+              >
+                Désactiver la protection
+              </button>
+            )}
+          </div>
+          <p className="text-[11px] text-ink-subtle">
+            Mode hors ligne : protège l’accès sur ce poste en boutique. Une authentification complète
+            multi-appareils sera assurée lors de la connexion à Supabase.
+          </p>
+        </form>
+      </section>
 
       {/* Catégories personnalisées */}
       <section className="rounded-lg border border-line bg-surface p-5">
