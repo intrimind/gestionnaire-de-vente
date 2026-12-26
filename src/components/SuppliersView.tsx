@@ -83,12 +83,12 @@ export function SuppliersView({
   const [newSup, setNewSup] = useState<Omit<Supplier, 'id'>>({
     name: '',
     contactName: '',
-    phone: '+213 ',
+    phone: '',
     email: '',
-    city: 'El Eulma',
-    country: 'Algérie',
+    city: '',
+    country: '',
     specialty: '',
-    leadTimeDays: 3,
+    leadTimeDays: 0,
     notes: '',
   });
 
@@ -96,7 +96,7 @@ export function SuppliersView({
   const [blSupplierId, setBlSupplierId] = useState('');
   const [addingSupInline, setAddingSupInline] = useState(false);
   const [inlineSupName, setInlineSupName] = useState('');
-  const [inlineSupCity, setInlineSupCity] = useState('El Eulma');
+  const [inlineSupCity, setInlineSupCity] = useState('');
   const [blReference, setBlReference] = useState('');
   const [blDate, setBlDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [blPaymentMethod, setBlPaymentMethod] = useState<PaymentMethod | 'credit'>('especes');
@@ -116,7 +116,7 @@ export function SuppliersView({
     setBlSupplierId('');
     setAddingSupInline(false);
     setInlineSupName('');
-    setInlineSupCity('El Eulma');
+    setInlineSupCity('');
     setBlReference('');
     setBlDate(new Date().toISOString().slice(0, 10));
     setBlPaymentMethod('especes');
@@ -136,12 +136,12 @@ export function SuppliersView({
     setNewSup({
       name: '',
       contactName: '',
-      phone: '+213 ',
+      phone: '',
       email: '',
-      city: 'El Eulma',
-      country: 'Algérie',
+      city: '',
+      country: '',
       specialty: '',
-      leadTimeDays: 3,
+      leadTimeDays: 0,
       notes: '',
     });
     setSupModal(false);
@@ -156,10 +156,10 @@ export function SuppliersView({
       contactName: '',
       phone: '',
       email: '',
-      city: inlineSupCity.trim() || 'Algérie',
-      country: 'Algérie',
+      city: inlineSupCity.trim(),
+      country: '',
       specialty: '',
-      leadTimeDays: 3,
+      leadTimeDays: 0,
       notes: '',
     };
     onSaveSupplier(created);
@@ -378,7 +378,8 @@ export function SuppliersView({
                     <div>
                       <h2 className="text-sm font-semibold text-ink">{sup.name}</h2>
                       <p className="mt-0.5 text-xs text-ink-muted">
-                        {sup.city}, {sup.country} · Délai moyen {sup.leadTimeDays} j
+                        {[sup.city, sup.country].filter(Boolean).join(', ') || '—'}
+                        {sup.leadTimeDays > 0 ? ` · Délai moyen ${sup.leadTimeDays} j` : ''}
                       </p>
                     </div>
                     <span className="font-mono text-xs text-ink-muted tabular-nums shrink-0">
@@ -433,10 +434,10 @@ export function SuppliersView({
                           <div className="font-mono text-[11px] text-ink-subtle">{sup.phone}</div>
                         </td>
                         <td className="px-3 py-3 text-ink-muted">
-                          {sup.city}, {sup.country}
+                          {[sup.city, sup.country].filter(Boolean).join(', ') || '—'}
                         </td>
                         <td className="px-3 py-3 text-right font-mono text-ink-muted tabular-nums">
-                          {sup.leadTimeDays} j
+                          {sup.leadTimeDays > 0 ? `${sup.leadTimeDays} j` : '—'}
                         </td>
                         <td className="px-5 py-3 text-right font-mono font-semibold text-ink tabular-nums">
                           {formatDZD(totalOrdered)}
@@ -611,7 +612,8 @@ export function SuppliersView({
                 type="text"
                 value={newSup.phone}
                 onChange={(e) => setNewSup({ ...newSup, phone: e.target.value })}
-                className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink"
+                placeholder="Ex. 0550 12 34 56"
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle"
               />
             </div>
             <div>
@@ -620,7 +622,8 @@ export function SuppliersView({
                 type="text"
                 value={newSup.city}
                 onChange={(e) => setNewSup({ ...newSup, city: e.target.value })}
-                className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink"
+                placeholder="Ex. El Eulma"
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink placeholder:text-ink-subtle"
               />
             </div>
             <div>
@@ -629,7 +632,8 @@ export function SuppliersView({
                 type="text"
                 value={newSup.country}
                 onChange={(e) => setNewSup({ ...newSup, country: e.target.value })}
-                className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink"
+                placeholder="Ex. Algérie"
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink placeholder:text-ink-subtle"
               />
             </div>
             <div className="sm:col-span-2">
@@ -657,12 +661,13 @@ export function SuppliersView({
               </label>
               <input
                 type="number"
-                min={1}
-                value={newSup.leadTimeDays}
+                min={0}
+                value={newSup.leadTimeDays || ''}
                 onChange={(e) =>
-                  setNewSup({ ...newSup, leadTimeDays: Number(e.target.value) || 3 })
+                  setNewSup({ ...newSup, leadTimeDays: Number(e.target.value) || 0 })
                 }
-                className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink"
+                placeholder="Ex. 3"
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle"
               />
               <p className="mt-1 text-[10px] text-ink-subtle">
                 Optionnel — utile uniquement si le fournisseur livre après commande.

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Banknote, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowRight, Banknote, Pencil, Plus, Printer, Search, Trash2 } from 'lucide-react';
 import type {
   Client,
   CustomerOrder,
@@ -8,6 +8,7 @@ import type {
   OrderStatus,
   PaymentMethod,
   Product,
+  UserRole,
 } from '../types';
 import {
   formatDateShort,
@@ -20,15 +21,18 @@ import {
 } from '../utils/format';
 import { Modal } from './Modal';
 import { ViewModeToggle, type ViewMode } from './ViewModeToggle';
+import type { PaymentReceiptPayload } from './PrintPaymentReceiptModal';
 
 interface OrdersViewProps {
   orders: CustomerOrder[];
   clients: Client[];
   products: Product[];
+  role: UserRole;
   onSaveOrder: (order: CustomerOrder, isEditing: boolean) => void;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
   onAddOrderPayment: (orderId: string, payment: OrderPayment, markDelivered: boolean) => void;
   onConvertQuoteToOrder: (orderId: string) => void;
+  onPrintPaymentReceipt: (payload: PaymentReceiptPayload) => void;
 }
 
 const ORDER_STATUSES: OrderStatus[] = [
@@ -60,10 +64,12 @@ export function OrdersView({
   orders,
   clients,
   products,
+  role,
   onSaveOrder,
   onUpdateOrderStatus,
   onAddOrderPayment,
   onConvertQuoteToOrder,
+  onPrintPaymentReceipt,
 }: OrdersViewProps) {
   const [tab, setTab] = useState<'commande' | 'devis'>('commande');
   const [viewMode, setViewMode] = useState<ViewMode>('list');
@@ -94,6 +100,9 @@ export function OrdersView({
   const [payNote, setPayNote] = useState('');
   const [pendingPayments, setPendingPayments] = useState<OrderPayment[]>([]);
   const [markDelivered, setMarkDelivered] = useState(true);
+  const [printPromptPayload, setPrintPromptPayload] = useState<PaymentReceiptPayload | null>(null);
+
+  const cashierLabel = role === 'gerant' ? 'Gérant' : 'Vendeur';
 
   const paymentOrder = useMemo(
     () => (paymentOrderId ? orders.find((o) => o.id === paymentOrderId) ?? null : null),
@@ -294,11 +303,29 @@ export function OrdersView({
     }
     if (toCommit.length === 0) return;
 
-    let runningPaid = paymentOrder.depositPaid;
+    const paidBefore = paymentOrder.depositPaid;
+    let runningPaid = paidBefore;
     toCommit.forEach((payment) => {
       runningPaid += payment.amount;
       const settlesOrder = runningPaid >= paymentOrder.total;
       onAddOrderPayment(paymentOrder.id, payment, settlesOrder && markDelivered);
+    });
+
+    const paidAfter = Math.min(paymentOrder.total, runningPaid);
+    const existingPayments = getOrderPayments(paymentOrder);
+    const orderSnapshot: CustomerOrder = {
+      ...paymentOrder,
+      depositPaid: paidAfter,
+      payments: [...existingPayments, ...toCommit],
+    };
+
+    setPrintPromptPayload({
+      order: orderSnapshot,
+      payments: toCommit,
+      paidBefore,
+      paidAfter,
+      mode: toCommit.length > 1 ? 'batch' : 'single',
+      cashier: cashierLabel,
     });
 
     setPendingPayments([]);
@@ -782,31 +809,84 @@ export function OrdersView({
               </div>
 
               <div>
-                <h3 className="mb-2 font-semibold text-ink">
-                  Historique des versements ({paymentsList.length})
-                </h3>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h3 className="font-semibold text-ink">
+                    Historique des versements ({paymentsList.length})
+                  </h3>
+                  {paymentsList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPrintPaymentReceipt({
+                          order: paymentOrder,
+                          payments: paymentsList,
+                          paidBefore: 0,
+                          paidAfter: paymentOrder.depositPaid,
+                          mode: 'summary',
+                          cashier: cashierLabel,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border border-line bg-canvas px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-muted whitespace-nowrap"
+                    >
+                      <Printer className="h-3 w-3" />
+                      Récapitulatif
+                    </button>
+                  )}
+                </div>
                 {paymentsList.length === 0 ? (
                   <p className="rounded-md border border-line bg-canvas p-3 text-ink-muted">
                     Aucun versement enregistré pour le moment.
                   </p>
                 ) : (
                   <div className="divide-y divide-line rounded-md border border-line bg-surface">
-                    {paymentsList.map((p) => (
-                      <div key={p.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                        <div className="min-w-0">
-                          <div className="font-medium text-ink">
-                            {paymentMethodLabel(p.method)}
-                            {p.note ? <span className="font-normal text-ink-muted"> · {p.note}</span> : null}
+                    {paymentsList.map((p, idx) => {
+                      const cumulativeAtPoint = paymentsList
+                        .slice(0, idx + 1)
+                        .reduce((acc, item) => acc + item.amount, 0);
+                      const paidBeforeLine = Math.max(0, cumulativeAtPoint - p.amount);
+                      const paidAfterLine = Math.min(paymentOrder.total, cumulativeAtPoint);
+                      return (
+                        <div
+                          key={p.id}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-medium text-ink">
+                              {paymentMethodLabel(p.method)}
+                              {p.note ? (
+                                <span className="font-normal text-ink-muted"> · {p.note}</span>
+                              ) : null}
+                            </div>
+                            <div className="font-mono text-[11px] text-ink-subtle tabular-nums">
+                              {formatDateTime(p.date)}
+                            </div>
                           </div>
-                          <div className="font-mono text-[11px] text-ink-subtle tabular-nums">
-                            {formatDateTime(p.date)}
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono font-semibold text-ok tabular-nums">
+                              + {formatDZD(p.amount)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onPrintPaymentReceipt({
+                                  order: paymentOrder,
+                                  payments: [p],
+                                  paidBefore: paidBeforeLine,
+                                  paidAfter: paidAfterLine,
+                                  mode: 'single',
+                                  cashier: cashierLabel,
+                                })
+                              }
+                              title="Imprimer le reçu de ce versement"
+                              aria-label="Imprimer le reçu de ce versement"
+                              className="flex h-7 w-7 items-center justify-center rounded border border-line bg-canvas text-ink-muted hover:border-accent hover:text-accent-text"
+                            >
+                              <Printer className="h-3.5 w-3.5" />
+                            </button>
                           </div>
                         </div>
-                        <span className="font-mono font-semibold text-ok tabular-nums shrink-0">
-                          + {formatDZD(p.amount)}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -977,6 +1057,73 @@ export function OrdersView({
                   </button>
                 </div>
               )}
+            </div>
+          );
+        })()}
+      </Modal>
+
+      {/* Post-payment print prompt */}
+      <Modal
+        open={Boolean(printPromptPayload)}
+        onClose={() => setPrintPromptPayload(null)}
+        title="Versement enregistré"
+        subtitle={
+          printPromptPayload
+            ? `Commande ${printPromptPayload.order.reference} · ${printPromptPayload.order.clientName}`
+            : ''
+        }
+        maxWidthClass="max-w-sm"
+      >
+        {printPromptPayload && (() => {
+          const totalReceivedNow = printPromptPayload.payments.reduce((a, p) => a + p.amount, 0);
+          const remainingNow = Math.max(
+            0,
+            printPromptPayload.order.total - printPromptPayload.paidAfter
+          );
+          return (
+            <div className="space-y-4 text-xs">
+              <div className="space-y-1.5 rounded-md border border-line bg-canvas p-3.5 tabular-nums">
+                <div className="flex justify-between">
+                  <span className="text-ink-muted">Reçu ce jour</span>
+                  <span className="font-mono font-semibold text-ok">
+                    {formatDZD(totalReceivedNow)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-ink-muted">Reste à payer</span>
+                  <span
+                    className={`font-mono font-semibold ${
+                      remainingNow === 0 ? 'text-ok' : 'text-warn'
+                    }`}
+                  >
+                    {remainingNow === 0 ? 'Soldé' : formatDZD(remainingNow)}
+                  </span>
+                </div>
+              </div>
+              <p className="text-ink-muted">
+                Voulez-vous imprimer le reçu de versement pour le client ?
+              </p>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPrintPromptPayload(null)}
+                  className="rounded-md border border-line-strong bg-transparent px-3.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted"
+                >
+                  Non, fermer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const payload = printPromptPayload;
+                    setPrintPromptPayload(null);
+                    onPrintPaymentReceipt(payload);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Imprimer le reçu
+                </button>
+              </div>
             </div>
           );
         })()}

@@ -435,7 +435,8 @@ export function AccountingView({
                 min={1}
                 value={newExp.amount || ''}
                 onChange={(e) => setNewExp({ ...newExp, amount: Number(e.target.value) || 0 })}
-                className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink tabular-nums"
+                placeholder="0"
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle tabular-nums"
               />
             </div>
           </div>

@@ -52,9 +52,9 @@ export function ClientsView({ clients, sales, orders, onSaveClient }: ClientsVie
       name: '',
       type: 'particulier',
       company: '',
-      phone: '+213 ',
+      phone: '',
       email: '',
-      wilaya: 'Alger',
+      wilaya: '',
       address: '',
       discountPercent: 0,
       loyaltyPoints: 0,
@@ -422,11 +422,12 @@ export function ClientsView({ clients, sales, orders, onSaveClient }: ClientsVie
                   type="number"
                   min={0}
                   max={50}
-                  value={editing.discountPercent}
+                  value={editing.discountPercent || ''}
                   onChange={(e) =>
                     setEditing({ ...editing, discountPercent: Number(e.target.value) || 0 })
                   }
-                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink tabular-nums"
+                  placeholder="0"
+                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle tabular-nums"
                 />
               </div>
               {editing.type === 'professionnel' && (
@@ -448,7 +449,8 @@ export function ClientsView({ clients, sales, orders, onSaveClient }: ClientsVie
                   type="text"
                   value={editing.phone}
                   onChange={(e) => setEditing({ ...editing, phone: e.target.value })}
-                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink"
+                  placeholder="Ex. 0550 12 34 56"
+                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle"
                 />
               </div>
               <div>
@@ -457,7 +459,8 @@ export function ClientsView({ clients, sales, orders, onSaveClient }: ClientsVie
                   type="text"
                   value={editing.wilaya}
                   onChange={(e) => setEditing({ ...editing, wilaya: e.target.value })}
-                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink"
+                  placeholder="Ex. Alger"
+                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink placeholder:text-ink-subtle"
                 />
               </div>
               <div className="sm:col-span-2">

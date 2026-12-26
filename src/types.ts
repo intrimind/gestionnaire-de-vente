@@ -1,6 +1,7 @@
 export type NavSection =
   | 'dashboard'
   | 'pos'
+  | 'sales'
   | 'stock'
   | 'orders'
   | 'clients'

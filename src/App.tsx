@@ -13,6 +13,7 @@ import {
   Package,
   Receipt,
   Settings,
+  ShoppingBag,
   ShoppingCart,
   Sun,
   Tag,
@@ -41,6 +42,7 @@ import { INITIAL_STATE } from './data/seed';
 import { formatDZD, generateBarcode, generateSku, hashPassword, nextId } from './utils/format';
 import { DashboardView } from './components/DashboardView';
 import { PosView } from './components/PosView';
+import { SalesView } from './components/SalesView';
 import { StockView } from './components/StockView';
 import { OrdersView } from './components/OrdersView';
 import { ClientsView } from './components/ClientsView';
@@ -49,6 +51,10 @@ import { AccountingView } from './components/AccountingView';
 import { SettingsView } from './components/SettingsView';
 import { PrintReceiptModal } from './components/PrintReceiptModal';
 import { PrintLabelModal } from './components/PrintLabelModal';
+import {
+  PrintPaymentReceiptModal,
+  type PaymentReceiptPayload,
+} from './components/PrintPaymentReceiptModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { Modal } from './components/Modal';
@@ -70,6 +76,7 @@ const NAV_ITEMS: {
 }[] = [
   { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
   { id: 'pos', label: 'Caisse (POS)', icon: ShoppingCart },
+  { id: 'sales', label: 'Ventes', icon: ShoppingBag },
   { id: 'stock', label: 'Stock & Catalogue', icon: Package },
   { id: 'orders', label: 'Commandes & Devis', icon: ClipboardList },
   { id: 'clients', label: 'Fichier client', icon: Users },
@@ -121,6 +128,7 @@ export default function App() {
 
   const [receiptSale, setReceiptSale] = useState<Sale | null>(null);
   const [labelProduct, setLabelProduct] = useState<Product | null>(null);
+  const [paymentReceipt, setPaymentReceipt] = useState<PaymentReceiptPayload | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const [unlockModalOpen, setUnlockModalOpen] = useState(false);
@@ -247,6 +255,51 @@ export default function App() {
       };
     });
     notify(`Vente ${sale.receiptNumber} enregistrée (${formatDZD(sale.total)}).`, 'ok');
+  };
+
+  const handleCancelSale = (saleId: string) => {
+    const target = state.sales.find((s) => s.id === saleId);
+    if (!target) return;
+    setState((prev) => {
+      const sale = prev.sales.find((s) => s.id === saleId);
+      if (!sale) return prev;
+      const isOrderPayment = Boolean(sale.note?.startsWith('Versement '));
+      const updatedProducts = isOrderPayment
+        ? prev.products
+        : prev.products.map((p) => {
+            const line = sale.items.find((i) => i.productId === p.id);
+            if (!line) return p;
+            return { ...p, stock: p.stock + line.qty };
+          });
+      const restoreMovements: StockMovement[] = isOrderPayment
+        ? []
+        : sale.items.map((item) => ({
+            id: nextId('mv'),
+            date: new Date().toISOString(),
+            productId: item.productId,
+            productName: item.name,
+            type: 'entree',
+            quantityDelta: item.qty,
+            reason: `Annulation vente ${sale.receiptNumber}`,
+            user: 'Gérant',
+          }));
+      const earnedPoints = Math.floor(sale.total / 1000);
+      const updatedClients = sale.clientId
+        ? prev.clients.map((c) =>
+            c.id === sale.clientId
+              ? { ...c, loyaltyPoints: Math.max(0, c.loyaltyPoints - earnedPoints) }
+              : c
+          )
+        : prev.clients;
+      return {
+        ...prev,
+        products: updatedProducts,
+        clients: updatedClients,
+        sales: prev.sales.filter((s) => s.id !== saleId),
+        stockMovements: [...restoreMovements, ...prev.stockMovements],
+      };
+    });
+    notify(`Vente ${target.receiptNumber} annulée et stock ajusté.`, 'warn');
   };
 
   const handleSaveProduct = (product: Product, isNew: boolean) => {
@@ -661,7 +714,22 @@ export default function App() {
   const handleResetDemoData = () => {
     window.localStorage.removeItem(STORAGE_KEY);
     setState(INITIAL_STATE);
-    notify('Données de démonstration réinitialisées.', 'warn');
+    notify('Données de démonstration rechargées.', 'warn');
+  };
+
+  const handleClearAllData = () => {
+    setState((prev) => ({
+      ...prev,
+      products: [],
+      stockMovements: [],
+      clients: [],
+      sales: [],
+      orders: [],
+      suppliers: [],
+      purchaseOrders: [],
+      expenses: [],
+    }));
+    notify('Données vidées : la boutique est prête à démarrer à zéro.', 'ok');
   };
 
   const visibleNavItems = NAV_ITEMS.filter((item) => !item.gerantOnly || role === 'gerant');
@@ -872,6 +940,15 @@ export default function App() {
               onNotify={notify}
             />
           )}
+          {activeNav === 'sales' && (
+            <SalesView
+              sales={state.sales}
+              role={role}
+              onPrintReceipt={setReceiptSale}
+              onCancelSale={handleCancelSale}
+              onNavigate={navigate}
+            />
+          )}
           {activeNav === 'stock' && (
             <StockView
               products={state.products}
@@ -891,10 +968,12 @@ export default function App() {
               orders={state.orders}
               clients={state.clients}
               products={state.products}
+              role={role}
               onSaveOrder={handleSaveOrder}
               onUpdateOrderStatus={handleUpdateOrderStatus}
               onAddOrderPayment={handleAddOrderPayment}
               onConvertQuoteToOrder={handleConvertQuoteToOrder}
+              onPrintPaymentReceipt={setPaymentReceipt}
             />
           )}
           {activeNav === 'clients' && (
@@ -943,6 +1022,7 @@ export default function App() {
               onTestReceipt={setReceiptSale}
               onTestLabel={setLabelProduct}
               onResetDemoData={handleResetDemoData}
+              onClearAllData={handleClearAllData}
               onNotify={notify}
             />
           )}
@@ -961,6 +1041,11 @@ export default function App() {
         settings={state.settings}
         onSelectProduct={setLabelProduct}
         onClose={() => setLabelProduct(null)}
+      />
+      <PrintPaymentReceiptModal
+        receipt={paymentReceipt}
+        settings={state.settings}
+        onClose={() => setPaymentReceipt(null)}
       />
 
       {/* Manager Password Modal */}

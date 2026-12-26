@@ -76,7 +76,7 @@ export function StockView({
 
   const [adjustTarget, setAdjustTarget] = useState<Product | null>(null);
   const [adjustType, setAdjustType] = useState<StockMovement['type']>('entree');
-  const [adjustQty, setAdjustQty] = useState<number>(1);
+  const [adjustQty, setAdjustQty] = useState<string>('');
   const [adjustReason, setAdjustReason] = useState<string>('');
 
   useEffect(() => {
@@ -136,8 +136,8 @@ export function StockView({
       purchasePrice: 0,
       salePrice: 0,
       stock: 0,
-      minStock: 3,
-      supplierId: suppliers[0]?.id ?? '',
+      minStock: 0,
+      supplierId: '',
       monogram: 'DH',
       accentTone: '#7EC4AB',
       unit: 'pièce',
@@ -180,12 +180,16 @@ export function StockView({
   const handleConfirmAdjust = (e: React.FormEvent) => {
     e.preventDefault();
     if (!adjustTarget) return;
+    const qtyNum = Number(adjustQty);
+    if (adjustQty === '' || Number.isNaN(qtyNum) || (adjustType !== 'inventaire' && qtyNum <= 0)) {
+      return;
+    }
     const signedDelta =
       adjustType === 'entree'
-        ? Math.abs(adjustQty)
+        ? Math.abs(qtyNum)
         : adjustType === 'inventaire'
-          ? adjustQty - adjustTarget.stock
-          : -Math.abs(adjustQty);
+          ? qtyNum - adjustTarget.stock
+          : -Math.abs(qtyNum);
     onAdjustStock(
       adjustTarget.id,
       adjustType,
@@ -198,7 +202,7 @@ export function StockView({
             : 'Ajustement manuel')
     );
     setAdjustTarget(null);
-    setAdjustQty(1);
+    setAdjustQty('');
     setAdjustReason('');
   };
 
@@ -419,7 +423,7 @@ export function StockView({
                               onClick={() => {
                                 setAdjustTarget(p);
                                 setAdjustType('entree');
-                                setAdjustQty(1);
+                                setAdjustQty('');
                               }}
                               title="Ajuster le stock"
                               className="rounded p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink"
@@ -513,7 +517,7 @@ export function StockView({
                         onClick={() => {
                           setAdjustTarget(p);
                           setAdjustType('entree');
-                          setAdjustQty(1);
+                          setAdjustQty('');
                         }}
                         className="rounded border border-line px-2.5 py-1 text-[11px] text-ink hover:bg-surface-muted"
                       >
@@ -817,14 +821,15 @@ export function StockView({
                   <input
                     type="number"
                     min={0}
-                    value={editingProduct.purchasePrice}
+                    value={editingProduct.purchasePrice || ''}
                     onChange={(e) =>
                       setEditingProduct({
                         ...editingProduct,
                         purchasePrice: Number(e.target.value) || 0,
                       })
                     }
-                    className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink tabular-nums"
+                    placeholder="0"
+                    className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle tabular-nums"
                   />
                 </div>
               )}
@@ -842,14 +847,15 @@ export function StockView({
                 <input
                   type="number"
                   min={0}
-                  value={editingProduct.salePrice}
+                  value={editingProduct.salePrice || ''}
                   onChange={(e) =>
                     setEditingProduct({
                       ...editingProduct,
                       salePrice: Number(e.target.value) || 0,
                     })
                   }
-                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink tabular-nums"
+                  placeholder="0"
+                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle tabular-nums"
                 />
               </div>
               <div>
@@ -857,11 +863,12 @@ export function StockView({
                 <input
                   type="number"
                   min={0}
-                  value={editingProduct.stock}
+                  value={editingProduct.stock || ''}
                   onChange={(e) =>
                     setEditingProduct({ ...editingProduct, stock: Number(e.target.value) || 0 })
                   }
-                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink tabular-nums"
+                  placeholder="0"
+                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle tabular-nums"
                 />
               </div>
               <div>
@@ -871,11 +878,12 @@ export function StockView({
                 <input
                   type="number"
                   min={0}
-                  value={editingProduct.minStock}
+                  value={editingProduct.minStock || ''}
                   onChange={(e) =>
                     setEditingProduct({ ...editingProduct, minStock: Number(e.target.value) || 0 })
                   }
-                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink tabular-nums"
+                  placeholder="0"
+                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle tabular-nums"
                 />
               </div>
               <div>
@@ -964,7 +972,7 @@ export function StockView({
                     onClick={() => {
                       const t = item.id as StockMovement['type'];
                       setAdjustType(t);
-                      setAdjustQty(t === 'inventaire' ? adjustTarget.stock : 1);
+                      setAdjustQty('');
                     }}
                     className={`rounded-md border px-3 py-2 text-xs font-medium ${
                       adjustType === item.id
@@ -982,11 +990,13 @@ export function StockView({
                 {adjustType === 'inventaire' ? 'Nouvelle quantité comptée' : 'Quantité'}
               </label>
               <input
+                required
                 type="number"
                 min={adjustType === 'inventaire' ? 0 : 1}
                 value={adjustQty}
-                onChange={(e) => setAdjustQty(Number(e.target.value) || 0)}
-                className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink tabular-nums"
+                onChange={(e) => setAdjustQty(e.target.value)}
+                placeholder={adjustType === 'inventaire' ? String(adjustTarget.stock) : 'Ex. 1'}
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle tabular-nums"
               />
             </div>
             <div>

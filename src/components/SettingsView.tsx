@@ -17,6 +17,7 @@ interface SettingsViewProps {
   onTestReceipt: (sale: Sale) => void;
   onTestLabel: (product: Product) => void;
   onResetDemoData: () => void;
+  onClearAllData: () => void;
   onNotify: (message: string, tone?: 'ok' | 'warn' | 'danger') => void;
 }
 
@@ -34,12 +35,14 @@ export function SettingsView({
   onTestReceipt,
   onTestLabel,
   onResetDemoData,
+  onClearAllData,
   onNotify,
 }: SettingsViewProps) {
   const [draft, setDraft] = useState<StoreSettings>({ ...settings });
   const [scanTest, setScanTest] = useState('');
   const [lastScanned, setLastScanned] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const [newProdCat, setNewProdCat] = useState('');
   const [newExpCat, setNewExpCat] = useState('');
@@ -279,11 +282,12 @@ export function SettingsView({
                 <input
                   type="number"
                   min={0}
-                  value={draft.cashDrawerOpening}
+                  value={draft.cashDrawerOpening || ''}
                   onChange={(e) =>
                     setDraft({ ...draft, cashDrawerOpening: Number(e.target.value) || 0 })
                   }
-                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink tabular-nums"
+                  placeholder="0"
+                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle tabular-nums"
                 />
               </div>
             </div>
@@ -382,28 +386,74 @@ export function SettingsView({
               sans coupure même sans Internet. La structure est prête pour être reliée à Supabase
               (via GitHub / Vercel) dès que vous le souhaiterez.
             </p>
-            <div className="mt-4">
+            <div className="mt-4 space-y-2.5">
+              {!confirmClear ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmClear(true);
+                    setConfirmReset(false);
+                  }}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-danger/50 bg-danger/10 px-3.5 py-2 text-xs font-medium text-danger hover:bg-danger/15"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Vider les données de démo (démarrer à zéro)
+                </button>
+              ) : (
+                <div className="space-y-2 rounded-md border border-danger/40 bg-danger/10 p-3 text-xs">
+                  <p className="font-medium text-danger">
+                    Supprimer tous les articles, ventes, clients, commandes, fournisseurs, BL et
+                    dépenses ?
+                  </p>
+                  <p className="text-[11px] text-ink-muted">
+                    Vos paramètres magasin, catégories et mot de passe Gérant seront conservés.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClearAllData();
+                        setConfirmClear(false);
+                      }}
+                      className="rounded bg-danger px-3 py-1.5 font-medium text-white"
+                    >
+                      Oui, tout vider
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClear(false)}
+                      className="rounded border border-line-strong bg-surface px-3 py-1.5 font-medium text-ink"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {!confirmReset ? (
                 <button
                   type="button"
-                  onClick={() => setConfirmReset(true)}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-danger/40 bg-transparent px-3.5 py-2 text-xs font-medium text-danger hover:bg-danger/10"
+                  onClick={() => {
+                    setConfirmReset(true);
+                    setConfirmClear(false);
+                  }}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-line-strong bg-transparent px-3.5 py-2 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  Réinitialiser les données de démo
+                  Recharger les données de démo
                 </button>
               ) : (
-                <div className="flex flex-wrap items-center gap-2 rounded-md border border-danger/40 bg-danger/10 p-3 text-xs">
-                  <span className="font-medium text-danger">Confirmer la remise à zéro ?</span>
+                <div className="flex flex-wrap items-center gap-2 rounded-md border border-line-strong bg-canvas p-3 text-xs">
+                  <span className="font-medium text-ink">Recharger les exemples Décor Home ?</span>
                   <button
                     type="button"
                     onClick={() => {
                       onResetDemoData();
                       setConfirmReset(false);
                     }}
-                    className="rounded bg-danger px-3 py-1 font-medium text-white"
+                    className="rounded bg-accent px-3 py-1 font-medium text-white"
                   >
-                    Oui, réinitialiser
+                    Oui, recharger
                   </button>
                   <button
                     type="button"
