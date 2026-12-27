@@ -26,34 +26,34 @@ const FORMAT_META: Record<
   '45x35': {
     label: '45 × 35 mm (Boutique)',
     sizeClass: 'w-[225px] min-h-[175px] p-2.5',
-    barcodeH: 40,
+    barcodeH: 30,
     widthMm: 45,
     heightMm: 35,
-    printClass: 'print:w-[45mm] print:h-[35mm] print:min-h-0 print:p-[2mm]',
+    printClass: 'print:w-[45mm] print:h-[35mm] print:min-h-0 print:px-[2mm] print:py-[1.5mm]',
   },
   '40x20': {
     label: '40 × 20 mm (Petite)',
     sizeClass: 'w-[190px] min-h-[96px] p-2',
-    barcodeH: 26,
+    barcodeH: 20,
     widthMm: 40,
     heightMm: 20,
-    printClass: 'print:w-[40mm] print:h-[20mm] print:min-h-0 print:p-[1.5mm]',
+    printClass: 'print:w-[40mm] print:h-[20mm] print:min-h-0 print:px-[1.5mm] print:py-[1mm]',
   },
   '50x30': {
     label: '50 × 30 mm (Standard)',
     sizeClass: 'w-[240px] min-h-[144px] p-3',
-    barcodeH: 38,
+    barcodeH: 28,
     widthMm: 50,
     heightMm: 30,
-    printClass: 'print:w-[50mm] print:h-[30mm] print:min-h-0 print:p-[2mm]',
+    printClass: 'print:w-[50mm] print:h-[30mm] print:min-h-0 print:px-[2mm] print:py-[1.5mm]',
   },
   '60x40': {
     label: '60 × 40 mm (Grande)',
     sizeClass: 'w-[280px] min-h-[184px] p-3.5',
-    barcodeH: 46,
+    barcodeH: 40,
     widthMm: 60,
     heightMm: 40,
-    printClass: 'print:w-[60mm] print:h-[40mm] print:min-h-0 print:p-[2.5mm]',
+    printClass: 'print:w-[60mm] print:h-[40mm] print:min-h-0 print:px-[2.5mm] print:py-[2mm]',
   },
 };
 
@@ -83,7 +83,7 @@ export function PrintLabelModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px] print:static print:block print:bg-transparent print:p-0 print:backdrop-blur-none"
       role="dialog"
       aria-modal="true"
       aria-label="Impression d'étiquettes code-barres"
@@ -91,7 +91,7 @@ export function PrintLabelModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-line bg-surface text-ink">
+      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-line bg-surface text-ink print:block print:max-h-none print:w-auto print:max-w-none print:overflow-visible print:rounded-none print:border-none print:bg-white">
         <div className="flex items-center justify-between border-b border-line px-6 py-4 no-print">
           <div>
             <h2 className="text-base font-semibold text-ink">Studio d’étiquettes code-barres</h2>
@@ -109,7 +109,7 @@ export function PrintLabelModal({
           </button>
         </div>
 
-        <div className="grid flex-1 grid-cols-1 overflow-y-auto md:grid-cols-12">
+        <div className="grid flex-1 grid-cols-1 overflow-y-auto md:grid-cols-12 print:block print:overflow-visible">
           <div className="space-y-4 border-b border-line p-5 md:col-span-5 md:border-r md:border-b-0 no-print">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-ink">Article</label>
@@ -194,7 +194,7 @@ export function PrintLabelModal({
             </div>
           </div>
 
-          <div className="bg-canvas p-6 md:col-span-7">
+          <div className="bg-canvas p-6 md:col-span-7 print:bg-white print:p-0">
             <div className="mb-3 flex items-center justify-between text-xs text-ink-muted no-print">
               <span>Aperçu de la planche ({labelCount} étiquette{labelCount > 1 ? 's' : ''})</span>
               <span className="font-mono tabular-nums">{product.barcode}</span>
@@ -208,31 +208,39 @@ export function PrintLabelModal({
                   key={idx}
                   className={`flex flex-col justify-between overflow-hidden rounded border border-dashed border-[#888F96] bg-white text-[#111111] print:rounded-none print:border-none print:break-after-page print:last:break-after-auto ${meta.sizeClass} ${meta.printClass}`}
                 >
-                  <div>
-                    <div className="flex items-baseline justify-between gap-2">
+                  <div className="shrink-0">
+                    <div className="flex items-baseline justify-between gap-1.5">
                       {showStore && (
-                        <span className="font-display text-xs font-semibold tracking-wide">
+                        <span className="font-display text-[11px] font-semibold leading-none tracking-wide truncate">
                           {settings.storeName}
                         </span>
                       )}
                       {showSku && (
-                        <span className="font-mono text-[9px] text-[#555555]">{product.sku}</span>
+                        <span className="font-mono text-[8px] leading-none text-[#555555] shrink-0">
+                          {product.sku}
+                        </span>
                       )}
                     </div>
-                    <div className="mt-0.5 text-[11px] font-semibold leading-tight line-clamp-1">
+                    <div className="mt-0.5 text-[10px] font-semibold leading-tight line-clamp-1">
                       {product.name}
                     </div>
-                    {format !== '40x20' && (
-                      <div className="text-[9px] text-[#555555] truncate">{product.variant}</div>
+                    {format !== '40x20' && product.variant && (
+                      <div className="text-[8px] leading-tight text-[#555555] truncate">
+                        {product.variant}
+                      </div>
                     )}
                   </div>
 
-                  <div className="my-1.5">
-                    <BarcodeSvg value={product.barcode} height={meta.barcodeH} />
+                  <div className="my-1 flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+                    <BarcodeSvg
+                      value={product.barcode}
+                      height={meta.barcodeH}
+                      className="max-h-full"
+                    />
                   </div>
 
                   {showPrice && (
-                    <div className="text-right font-mono text-sm font-semibold tracking-tight tabular-nums">
+                    <div className="shrink-0 text-right font-mono text-[11px] font-semibold leading-none tracking-tight tabular-nums">
                       {formatDZD(product.salePrice)}
                     </div>
                   )}

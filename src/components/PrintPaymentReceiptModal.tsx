@@ -40,7 +40,7 @@ export function PrintPaymentReceiptModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px] print:static print:block print:bg-transparent print:p-0 print:backdrop-blur-none"
       role="dialog"
       aria-modal="true"
       aria-label="Aperçu du reçu de versement"
@@ -48,7 +48,7 @@ export function PrintPaymentReceiptModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-lg border border-line bg-canvas">
+      <div className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-lg border border-line bg-canvas print:block print:max-h-none print:max-w-none print:overflow-visible print:rounded-none print:border-none print:bg-white">
         <div className="flex items-center justify-between border-b border-line bg-surface px-5 py-3.5 no-print">
           <div>
             <h2 className="text-sm font-semibold text-ink">
@@ -68,7 +68,7 @@ export function PrintPaymentReceiptModal({
           </button>
         </div>
 
-        <div className="flex justify-center overflow-y-auto p-6">
+        <div className="flex justify-center overflow-y-auto p-6 print:block print:overflow-visible print:p-0">
           {/* Paper ticket stays pure white for realistic thermal print output */}
           <div
             className={`print-area mx-auto ${widthClass} rounded-sm border border-line-strong bg-white p-5 font-mono text-[11px] leading-relaxed text-[#111111]`}
