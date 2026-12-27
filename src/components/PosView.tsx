@@ -500,7 +500,7 @@ export function PosView({
                         >
                           {out ? '0' : product.stock}
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono font-semibold text-ink tabular-nums">
+                        <td className="px-3 py-2.5 text-right font-mono font-semibold text-ink tabular-nums whitespace-nowrap">
                           {formatDZD(product.salePrice)}
                         </td>
                         <td className="px-4 py-2.5 text-right">
