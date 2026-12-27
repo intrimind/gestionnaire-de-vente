@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ClipboardList,
   LayoutDashboard,
@@ -58,8 +58,16 @@ import {
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { Modal } from './components/Modal';
+import {
+  isValidAppState,
+  pullStoreState,
+  pushStoreState,
+  supabase,
+  type CloudSyncStatus,
+} from './lib/supabase';
 
 const STORAGE_KEY = 'decor-home-state-v1';
+const UPDATED_AT_KEY = 'decor-home-updated-at-v1';
 const THEME_KEY = 'decor-home-theme';
 
 interface ToastMessage {
@@ -85,27 +93,51 @@ const NAV_ITEMS: {
   { id: 'settings', label: 'Paramètres', icon: Settings, gerantOnly: true },
 ];
 
+function mergeWithInitialState(parsed: Partial<AppState>): AppState {
+  return {
+    ...INITIAL_STATE,
+    ...parsed,
+    products: Array.isArray(parsed.products) ? parsed.products : INITIAL_STATE.products,
+    stockMovements: Array.isArray(parsed.stockMovements)
+      ? parsed.stockMovements
+      : INITIAL_STATE.stockMovements,
+    clients: Array.isArray(parsed.clients) ? parsed.clients : INITIAL_STATE.clients,
+    sales: Array.isArray(parsed.sales) ? parsed.sales : INITIAL_STATE.sales,
+    orders: Array.isArray(parsed.orders) ? parsed.orders : INITIAL_STATE.orders,
+    suppliers: Array.isArray(parsed.suppliers) ? parsed.suppliers : INITIAL_STATE.suppliers,
+    purchaseOrders: Array.isArray(parsed.purchaseOrders)
+      ? parsed.purchaseOrders
+      : INITIAL_STATE.purchaseOrders,
+    expenses: Array.isArray(parsed.expenses) ? parsed.expenses : INITIAL_STATE.expenses,
+    productCategories:
+      parsed.productCategories && parsed.productCategories.length > 0
+        ? parsed.productCategories
+        : INITIAL_STATE.productCategories,
+    expenseCategories:
+      parsed.expenseCategories && parsed.expenseCategories.length > 0
+        ? parsed.expenseCategories
+        : INITIAL_STATE.expenseCategories,
+    settings: { ...INITIAL_STATE.settings, ...(parsed.settings ?? {}) },
+  };
+}
+
 function loadInitialState(): AppState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return INITIAL_STATE;
-    const parsed = JSON.parse(raw) as Partial<AppState>;
-    if (!parsed.products || !parsed.settings) return INITIAL_STATE;
-    return {
-      ...INITIAL_STATE,
-      ...parsed,
-      productCategories:
-        parsed.productCategories && parsed.productCategories.length > 0
-          ? parsed.productCategories
-          : INITIAL_STATE.productCategories,
-      expenseCategories:
-        parsed.expenseCategories && parsed.expenseCategories.length > 0
-          ? parsed.expenseCategories
-          : INITIAL_STATE.expenseCategories,
-      settings: { ...INITIAL_STATE.settings, ...parsed.settings },
-    };
+    const parsed = JSON.parse(raw) as unknown;
+    if (!isValidAppState(parsed)) return INITIAL_STATE;
+    return mergeWithInitialState(parsed);
   } catch {
     return INITIAL_STATE;
+  }
+}
+
+function loadInitialUpdatedAt(): string | null {
+  try {
+    return window.localStorage.getItem(UPDATED_AT_KEY);
+  } catch {
+    return null;
   }
 }
 
@@ -136,9 +168,23 @@ export default function App() {
   const [unlockError, setUnlockError] = useState('');
   const [unlockBusy, setUnlockBusy] = useState(false);
 
+  const [cloudUserId, setCloudUserId] = useState<string | null>(null);
+  const [cloudUserEmail, setCloudUserEmail] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('idle');
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => loadInitialUpdatedAt());
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const hasMountedRef = useRef(false);
+  const skipNextPushRef = useRef(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (hasMountedRef.current && !skipNextPushRef.current) {
+        window.localStorage.setItem(UPDATED_AT_KEY, new Date().toISOString());
+      }
     } catch {
       // Ignore storage quota issues
     }
@@ -167,13 +213,187 @@ export default function App() {
     }
   }, [role, activeNav]);
 
-  const notify = (message: string, tone: ToastMessage['tone'] = 'ok') => {
+  const notify = useCallback((message: string, tone: ToastMessage['tone'] = 'ok') => {
     const id = Date.now();
     setToast({ id, message, tone });
     window.setTimeout(() => {
       setToast((curr) => (curr && curr.id === id ? null : curr));
     }, 3200);
+  }, []);
+
+  const formatSyncErr = (err: unknown): string => {
+    if (err instanceof Error && err.message) return err.message;
+    return 'Impossible de contacter Supabase pour le moment.';
   };
+
+  const handlePushCloud = useCallback(async () => {
+    if (!cloudUserId || !supabase) return;
+    if (!navigator.onLine) {
+      setSyncStatus('offline');
+      return;
+    }
+    setSyncStatus('syncing');
+    setSyncError(null);
+    try {
+      const serverUpdatedAt = await pushStoreState(cloudUserId, stateRef.current);
+      window.localStorage.setItem(UPDATED_AT_KEY, serverUpdatedAt);
+      setLastSyncedAt(serverUpdatedAt);
+      setSyncStatus('synced');
+      notify('Données envoyées vers Supabase.', 'ok');
+    } catch (err) {
+      setSyncStatus('error');
+      setSyncError(formatSyncErr(err));
+    }
+  }, [cloudUserId, notify]);
+
+  const handlePullCloud = useCallback(async () => {
+    if (!cloudUserId || !supabase) return;
+    if (!navigator.onLine) {
+      setSyncStatus('offline');
+      return;
+    }
+    setSyncStatus('syncing');
+    setSyncError(null);
+    try {
+      const snapshot = await pullStoreState(cloudUserId);
+      if (!snapshot) {
+        setSyncStatus('synced');
+        notify('Aucune sauvegarde trouvée sur Supabase pour ce compte.', 'warn');
+        return;
+      }
+      skipNextPushRef.current = true;
+      setState(mergeWithInitialState(snapshot.data));
+      window.localStorage.setItem(UPDATED_AT_KEY, snapshot.updatedAt);
+      setLastSyncedAt(snapshot.updatedAt);
+      setSyncStatus('synced');
+      notify('Données récupérées depuis Supabase.', 'ok');
+    } catch (err) {
+      setSyncStatus('error');
+      setSyncError(formatSyncErr(err));
+    }
+  }, [cloudUserId, notify]);
+
+  const handleSyncNow = useCallback(
+    async (overrideUserId?: string, silent = false) => {
+      const uid = overrideUserId ?? cloudUserId;
+      if (!uid || !supabase) return;
+      if (!navigator.onLine) {
+        setSyncStatus('offline');
+        return;
+      }
+      setSyncStatus('syncing');
+      setSyncError(null);
+      try {
+        const snapshot = await pullStoreState(uid);
+        const localUpdatedRaw = window.localStorage.getItem(UPDATED_AT_KEY);
+        const localMs = localUpdatedRaw ? new Date(localUpdatedRaw).getTime() : 0;
+        const cloudMs = snapshot ? new Date(snapshot.updatedAt).getTime() : 0;
+
+        if (snapshot && cloudMs > localMs + 1000) {
+          skipNextPushRef.current = true;
+          setState(mergeWithInitialState(snapshot.data));
+          window.localStorage.setItem(UPDATED_AT_KEY, snapshot.updatedAt);
+          setLastSyncedAt(snapshot.updatedAt);
+          setSyncStatus('synced');
+          if (!silent) notify('Données mises à jour depuis Supabase.', 'ok');
+        } else {
+          const serverUpdatedAt = await pushStoreState(uid, stateRef.current);
+          window.localStorage.setItem(UPDATED_AT_KEY, serverUpdatedAt);
+          setLastSyncedAt(serverUpdatedAt);
+          setSyncStatus('synced');
+          if (!silent) notify('Synchronisation Supabase réussie.', 'ok');
+        }
+      } catch (err) {
+        setSyncStatus('error');
+        setSyncError(formatSyncErr(err));
+      }
+    },
+    [cloudUserId, notify]
+  );
+
+  // Track Supabase Auth session
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    let mounted = true;
+
+    void client.auth.getSession().then(({ data }) => {
+      if (!mounted) return;
+      const user = data.session?.user ?? null;
+      setCloudUserId(user?.id ?? null);
+      setCloudUserEmail(user?.email ?? null);
+      if (user) {
+        void handleSyncNow(user.id, true);
+      }
+    });
+
+    const { data: sub } = client.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return;
+      const user = session?.user ?? null;
+      setCloudUserId(user?.id ?? null);
+      setCloudUserEmail(user?.email ?? null);
+      if (user) {
+        void handleSyncNow(user.id, true);
+      } else {
+        setSyncStatus('idle');
+        setSyncError(null);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      sub.subscription.unsubscribe();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Re-sync automatically when coming back online
+  useEffect(() => {
+    const onOnline = () => {
+      if (cloudUserId) void handleSyncNow(cloudUserId, true);
+    };
+    const onOffline = () => {
+      if (cloudUserId) setSyncStatus('offline');
+    };
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [cloudUserId, handleSyncNow]);
+
+  // Debounced auto-push on local state changes when signed in & online
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    if (skipNextPushRef.current) {
+      skipNextPushRef.current = false;
+      return;
+    }
+    if (!cloudUserId || !supabase) return;
+    if (!navigator.onLine) {
+      setSyncStatus('offline');
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setSyncStatus('syncing');
+      setSyncError(null);
+      pushStoreState(cloudUserId, stateRef.current)
+        .then((serverUpdatedAt) => {
+          window.localStorage.setItem(UPDATED_AT_KEY, serverUpdatedAt);
+          setLastSyncedAt(serverUpdatedAt);
+          setSyncStatus('synced');
+        })
+        .catch((err) => {
+          setSyncStatus('error');
+          setSyncError(formatSyncErr(err));
+        });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [state, cloudUserId]);
 
   const navigate = (section: NavSection) => {
     setActiveNav(section);
@@ -732,6 +952,57 @@ export default function App() {
     notify('Données vidées : la boutique est prête à démarrer à zéro.', 'ok');
   };
 
+  const handleExportBackup = () => {
+    try {
+      const payload = JSON.stringify(
+        {
+          exportedAt: new Date().toISOString(),
+          version: 1,
+          state,
+        },
+        null,
+        2
+      );
+      const blob = new Blob([payload], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute(
+        'download',
+        `decor-home-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`
+      );
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      notify('Sauvegarde JSON téléchargée.', 'ok');
+    } catch {
+      notify('Impossible de créer la sauvegarde.', 'danger');
+    }
+  };
+
+  const handleImportBackup = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result ?? '')) as unknown;
+        const candidate =
+          parsed && typeof parsed === 'object' && 'state' in parsed
+            ? (parsed as { state: unknown }).state
+            : parsed;
+        if (!isValidAppState(candidate)) {
+          notify('Fichier de sauvegarde invalide.', 'danger');
+          return;
+        }
+        setState(mergeWithInitialState(candidate));
+        notify('Sauvegarde restaurée avec succès.', 'ok');
+      } catch {
+        notify('Impossible de lire ce fichier JSON.', 'danger');
+      }
+    };
+    reader.readAsText(file);
+  };
+
   const visibleNavItems = NAV_ITEMS.filter((item) => !item.gerantOnly || role === 'gerant');
   const activeLabel = visibleNavItems.find((n) => n.id === activeNav)?.label ?? 'Tableau de bord';
   const lowStockCount = state.products.filter((p) => p.stock <= p.minStock).length;
@@ -1023,6 +1294,15 @@ export default function App() {
               onTestLabel={setLabelProduct}
               onResetDemoData={handleResetDemoData}
               onClearAllData={handleClearAllData}
+              onExportBackup={handleExportBackup}
+              onImportBackup={handleImportBackup}
+              cloudUserEmail={cloudUserEmail}
+              syncStatus={syncStatus}
+              lastSyncedAt={lastSyncedAt}
+              syncError={syncError}
+              onSyncNow={() => handleSyncNow()}
+              onPushCloud={handlePushCloud}
+              onPullCloud={handlePullCloud}
               onNotify={notify}
             />
           )}

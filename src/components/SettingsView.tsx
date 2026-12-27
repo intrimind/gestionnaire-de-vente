@@ -1,7 +1,19 @@
-import { useState } from 'react';
-import { Lock, Plus, Printer, RotateCcw, ScanBarcode, Tag, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import {
+  Download,
+  Lock,
+  Plus,
+  Printer,
+  RotateCcw,
+  ScanBarcode,
+  Tag,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import type { LabelFormat, Product, Sale, StoreSettings } from '../types';
 import { hashPassword } from '../utils/format';
+import type { CloudSyncStatus } from '../lib/supabase';
+import { CloudSyncCard } from './CloudSyncCard';
 
 interface SettingsViewProps {
   settings: StoreSettings;
@@ -18,6 +30,15 @@ interface SettingsViewProps {
   onTestLabel: (product: Product) => void;
   onResetDemoData: () => void;
   onClearAllData: () => void;
+  onExportBackup: () => void;
+  onImportBackup: (file: File) => void;
+  cloudUserEmail: string | null;
+  syncStatus: CloudSyncStatus;
+  lastSyncedAt: string | null;
+  syncError: string | null;
+  onSyncNow: () => Promise<void>;
+  onPushCloud: () => Promise<void>;
+  onPullCloud: () => Promise<void>;
   onNotify: (message: string, tone?: 'ok' | 'warn' | 'danger') => void;
 }
 
@@ -36,6 +57,15 @@ export function SettingsView({
   onTestLabel,
   onResetDemoData,
   onClearAllData,
+  onExportBackup,
+  onImportBackup,
+  cloudUserEmail,
+  syncStatus,
+  lastSyncedAt,
+  syncError,
+  onSyncNow,
+  onPushCloud,
+  onPullCloud,
   onNotify,
 }: SettingsViewProps) {
   const [draft, setDraft] = useState<StoreSettings>({ ...settings });
@@ -43,6 +73,7 @@ export function SettingsView({
   const [lastScanned, setLastScanned] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [newProdCat, setNewProdCat] = useState('');
   const [newExpCat, setNewExpCat] = useState('');
@@ -387,6 +418,36 @@ export function SettingsView({
               (via GitHub / Vercel) dès que vous le souhaiterez.
             </p>
             <div className="mt-4 space-y-2.5">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={onExportBackup}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-md border border-line-strong bg-canvas px-3 py-2 text-xs font-medium text-ink hover:bg-surface-muted whitespace-nowrap"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Sauvegarder (JSON)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-md border border-line-strong bg-canvas px-3 py-2 text-xs font-medium text-ink hover:bg-surface-muted whitespace-nowrap"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  Restaurer (JSON)
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) onImportBackup(file);
+                    e.target.value = '';
+                  }}
+                />
+              </div>
+
               {!confirmClear ? (
                 <button
                   type="button"
@@ -468,6 +529,18 @@ export function SettingsView({
           </div>
         </div>
       </form>
+
+      {/* Compte & Synchronisation Supabase */}
+      <CloudSyncCard
+        userEmail={cloudUserEmail}
+        syncStatus={syncStatus}
+        lastSyncedAt={lastSyncedAt}
+        syncError={syncError}
+        onSyncNow={onSyncNow}
+        onPushCloud={onPushCloud}
+        onPullCloud={onPullCloud}
+        onNotify={onNotify}
+      />
 
       {/* Sécurité & mot de passe Gérant */}
       <section className="rounded-lg border border-line bg-surface p-5">
