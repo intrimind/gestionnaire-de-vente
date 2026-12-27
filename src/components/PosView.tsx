@@ -9,7 +9,13 @@ import type {
   StoreSettings,
   UserRole,
 } from '../types';
-import { formatDZD, nextId, paymentMethodLabel } from '../utils/format';
+import {
+  digitFromKeyCode,
+  formatDZD,
+  nextId,
+  normalizeScannerBarcode,
+  paymentMethodLabel,
+} from '../utils/format';
 import { Modal } from './Modal';
 import { ViewModeToggle, type ViewMode } from './ViewModeToggle';
 
@@ -84,7 +90,9 @@ export function PosView({
   }, []);
 
   const filteredProducts = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const raw = search.trim();
+    const q = raw.toLowerCase();
+    const normalizedQ = normalizeScannerBarcode(raw).toLowerCase();
     return products.filter((p) => {
       const catOk = selectedCategory === 'Toutes' || p.category === selectedCategory;
       const qOk =
@@ -92,6 +100,7 @@ export function PosView({
         p.name.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         p.barcode.toLowerCase().includes(q) ||
+        p.barcode.toLowerCase().includes(normalizedQ) ||
         p.variant.toLowerCase().includes(q);
       return catOk && qOk;
     });
@@ -128,7 +137,8 @@ export function PosView({
 
   const handleBarcodeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const code = barcodeInput.trim().toLowerCase();
+    const normalized = normalizeScannerBarcode(barcodeInput);
+    const code = normalized.toLowerCase();
     if (!code) return;
     const found = products.find(
       (p) => p.barcode.toLowerCase() === code || p.sku.toLowerCase() === code
@@ -137,7 +147,7 @@ export function PosView({
       addToCart(found);
       onNotify(`Ajouté : ${found.name}`, 'ok');
     } else {
-      onNotify(`Aucun article trouvé pour le code « ${barcodeInput.trim()} »`, 'danger');
+      onNotify(`Aucun article trouvé pour le code « ${normalized} »`, 'danger');
     }
     setBarcodeInput('');
   };
@@ -258,6 +268,14 @@ export function PosView({
                 ref={barcodeRef}
                 type="text"
                 value={barcodeInput}
+                onKeyDown={(e) => {
+                  if (e.ctrlKey || e.metaKey || e.altKey) return;
+                  const digit = digitFromKeyCode(e.code);
+                  if (digit !== null && e.key !== digit && !/^[A-Za-z]/.test(barcodeInput)) {
+                    e.preventDefault();
+                    setBarcodeInput((prev) => prev + digit);
+                  }
+                }}
                 onChange={(e) => setBarcodeInput(e.target.value)}
                 placeholder="Scanner code-barres ou SKU…"
                 className="w-full rounded-md border border-accent/60 bg-surface py-2 pl-9 pr-3 font-mono text-xs text-ink placeholder:font-sans placeholder:text-ink-subtle"

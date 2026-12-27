@@ -68,6 +68,60 @@ export function generateBarcode(prefix = '613', existingBarcodes: string[] = [])
   return `${cleanPrefix}${Date.now().toString().slice(-10)}`.slice(0, 13);
 }
 
+const AZERTY_DIGIT_MAP: Record<string, string> = {
+  '&': '1',
+  'é': '2',
+  '"': '3',
+  "'": '4',
+  '(': '5',
+  '-': '6',
+  'è': '7',
+  '_': '8',
+  'ç': '9',
+  'à': '0',
+};
+
+const ARABIC_DIGIT_MAP: Record<string, string> = {
+  '٠': '0',
+  '١': '1',
+  '٢': '2',
+  '٣': '3',
+  '٤': '4',
+  '٥': '5',
+  '٦': '6',
+  '٧': '7',
+  '٨': '8',
+  '٩': '9',
+};
+
+export function digitFromKeyCode(code: string): string | null {
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+  if (/^Numpad[0-9]$/.test(code)) return code.slice(6);
+  return null;
+}
+
+export function normalizeScannerBarcode(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^[0-9]+$/.test(trimmed)) return trimmed;
+
+  // Convert unshifted FR AZERTY top-row symbols or Arabic-Indic digits back to ASCII digits
+  let converted = '';
+  for (const ch of trimmed) {
+    if (ch >= '0' && ch <= '9') {
+      converted += ch;
+    } else if (AZERTY_DIGIT_MAP[ch]) {
+      converted += AZERTY_DIGIT_MAP[ch];
+    } else if (ARABIC_DIGIT_MAP[ch]) {
+      converted += ARABIC_DIGIT_MAP[ch];
+    } else {
+      // Not a pure AZERTY/Arabic barcode string (e.g. SKU like DH-VAS-001 or search text)
+      return trimmed;
+    }
+  }
+  return converted.length >= 6 ? converted : trimmed;
+}
+
 const CATEGORY_SKU_CODES: Record<string, string> = {
   'Vases & Céramique': 'VAS',
   Luminaires: 'LUM',

@@ -12,12 +12,14 @@ import {
 import type { Product, StockMovement, Supplier, UserRole } from '../types';
 import {
   computeMarginPercent,
+  digitFromKeyCode,
   exportToCsv,
   formatDateTime,
   formatDZD,
   generateBarcode,
   generateSku,
   nextId,
+  normalizeScannerBarcode,
 } from '../utils/format';
 import { Modal } from './Modal';
 import { ViewModeToggle, type ViewMode } from './ViewModeToggle';
@@ -93,7 +95,9 @@ export function StockView({
   }, [productCategories, products]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const raw = search.trim();
+    const q = raw.toLowerCase();
+    const normalizedQ = normalizeScannerBarcode(raw).toLowerCase();
     return products.filter((p) => {
       const catOk = categoryFilter === 'Toutes' || p.category === categoryFilter;
       const statusOk =
@@ -106,6 +110,7 @@ export function StockView({
         p.name.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         p.barcode.toLowerCase().includes(q) ||
+        p.barcode.toLowerCase().includes(normalizedQ) ||
         p.variant.toLowerCase().includes(q);
       return catOk && statusOk && qOk;
     });
@@ -171,7 +176,8 @@ export function StockView({
     const finalSku =
       editingProduct.sku.trim() || generateSku(editingProduct.category, existingSkus);
     const finalBarcode =
-      editingProduct.barcode.trim() || generateBarcode(barcodePrefix, existingBarcodes);
+      normalizeScannerBarcode(editingProduct.barcode) ||
+      generateBarcode(barcodePrefix, existingBarcodes);
     onSaveProduct({ ...editingProduct, sku: finalSku, barcode: finalBarcode, monogram }, isCreating);
     setEditingProduct(null);
     setIsCreating(false);
@@ -786,8 +792,21 @@ export function StockView({
                     required
                     type="text"
                     value={editingProduct.barcode}
+                    onKeyDown={(e) => {
+                      if (e.ctrlKey || e.metaKey || e.altKey) return;
+                      const digit = digitFromKeyCode(e.code);
+                      if (digit !== null && e.key !== digit) {
+                        e.preventDefault();
+                        setEditingProduct((prev) =>
+                          prev ? { ...prev, barcode: prev.barcode + digit } : prev
+                        );
+                      }
+                    }}
                     onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, barcode: e.target.value })
+                      setEditingProduct({
+                        ...editingProduct,
+                        barcode: normalizeScannerBarcode(e.target.value),
+                      })
                     }
                     className="flex-1 rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink tabular-nums"
                   />
