@@ -227,6 +227,52 @@ export function orderStatusTone(status: OrderStatus): string {
   }
 }
 
+export interface OrderDueAlert {
+  level: 'overdue' | 'today' | 'soon';
+  daysDelta: number;
+  label: string;
+}
+
+export function getOrderDueAlert(order: {
+  kind: 'commande' | 'devis';
+  status: OrderStatus;
+  dueDate: string;
+}): OrderDueAlert | null {
+  if (order.kind !== 'commande' || order.status === 'livre' || order.status === 'annule') {
+    return null;
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(order.dueDate || '');
+  if (!match) return null;
+  const due = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const daysDelta = Math.round((due.getTime() - today.getTime()) / 86_400_000);
+
+  if (daysDelta < 0) {
+    const daysLate = Math.abs(daysDelta);
+    return {
+      level: 'overdue',
+      daysDelta,
+      label: `En retard de ${daysLate} j`,
+    };
+  }
+  if (daysDelta === 0) {
+    return {
+      level: 'today',
+      daysDelta: 0,
+      label: 'Échéance aujourd’hui',
+    };
+  }
+  if (daysDelta <= 2) {
+    return {
+      level: 'soon',
+      daysDelta,
+      label: daysDelta === 1 ? 'Demain' : `Dans ${daysDelta} j`,
+    };
+  }
+  return null;
+}
+
 export function purchaseOrderStatusLabel(status: PurchaseOrderStatus): string {
   switch (status) {
     case 'brouillon':

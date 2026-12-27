@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Banknote, Pencil, Plus, Printer, Search, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Banknote,
+  Pencil,
+  Plus,
+  Printer,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import type {
   Client,
   CustomerOrder,
@@ -14,6 +23,7 @@ import {
   formatDateShort,
   formatDateTime,
   formatDZD,
+  getOrderDueAlert,
   nextId,
   orderStatusLabel,
   orderStatusTone,
@@ -74,6 +84,7 @@ export function OrdersView({
   const [tab, setTab] = useState<'commande' | 'devis'>('commande');
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [search, setSearch] = useState('');
+  const [onlyUrgent, setOnlyUrgent] = useState(false);
 
   // Create / Edit Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -109,10 +120,25 @@ export function OrdersView({
     [orders, paymentOrderId]
   );
 
+  const alertStats = useMemo(() => {
+    let overdue = 0;
+    let today = 0;
+    for (const o of orders) {
+      const alert = getOrderDueAlert(o);
+      if (alert?.level === 'overdue') overdue += 1;
+      else if (alert?.level === 'today') today += 1;
+    }
+    return { overdue, today, urgent: overdue + today };
+  }, [orders]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return orders.filter((o) => {
+    const list = orders.filter((o) => {
       if (o.kind !== tab) return false;
+      if (tab === 'commande' && onlyUrgent) {
+        const alert = getOrderDueAlert(o);
+        if (!alert || (alert.level !== 'overdue' && alert.level !== 'today')) return false;
+      }
       if (!q) return true;
       return (
         o.reference.toLowerCase().includes(q) ||
@@ -120,7 +146,18 @@ export function OrdersView({
         o.items.some((i) => i.name.toLowerCase().includes(q))
       );
     });
-  }, [orders, tab, search]);
+    if (tab !== 'commande') return list;
+    return [...list].sort((a, b) => {
+      const aa = getOrderDueAlert(a);
+      const ab = getOrderDueAlert(b);
+      const rank = (x: ReturnType<typeof getOrderDueAlert>) =>
+        !x ? 3 : x.level === 'overdue' ? 0 : x.level === 'today' ? 1 : 2;
+      const diff = rank(aa) - rank(ab);
+      if (diff !== 0) return diff;
+      if (aa && ab) return aa.daysDelta - ab.daysDelta;
+      return 0;
+    });
+  }, [orders, tab, search, onlyUrgent]);
 
   const commandesCount = orders.filter((o) => o.kind === 'commande').length;
   const devisCount = orders.filter((o) => o.kind === 'devis').length;
@@ -406,6 +443,34 @@ export function OrdersView({
         </div>
       </div>
 
+      {tab === 'commande' && alertStats.urgent > 0 && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-xs ${
+            alertStats.overdue > 0
+              ? 'border-danger/40 bg-danger/10 text-danger'
+              : 'border-warn/40 bg-warn/10 text-warn'
+          }`}
+        >
+          <div className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>
+              {alertStats.overdue > 0 &&
+                `${alertStats.overdue} commande${alertStats.overdue > 1 ? 's' : ''} en retard`}
+              {alertStats.overdue > 0 && alertStats.today > 0 ? ' · ' : ''}
+              {alertStats.today > 0 &&
+                `${alertStats.today} à échéance aujourd’hui`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOnlyUrgent((prev) => !prev)}
+            className="rounded-md border border-current/30 bg-surface px-3 py-1 text-xs font-medium text-ink hover:bg-surface-muted whitespace-nowrap"
+          >
+            {onlyUrgent ? 'Afficher toutes' : 'Filtrer les urgentes'}
+          </button>
+        </div>
+      )}
+
       {filtered.length === 0 ? (
         <div className="rounded-lg border border-line bg-surface p-10 text-center">
           <p className="text-sm font-medium text-ink">
@@ -424,10 +489,17 @@ export function OrdersView({
           {filtered.map((order) => {
             const balance = Math.max(0, order.total - order.depositPaid);
             const paymentsList = getOrderPayments(order);
+            const dueAlert = getOrderDueAlert(order);
+            const cardAccent =
+              dueAlert?.level === 'overdue'
+                ? 'border-l-4 border-l-danger'
+                : dueAlert?.level === 'today'
+                  ? 'border-l-4 border-l-warn'
+                  : '';
             return (
               <div
                 key={order.id}
-                className="flex flex-col justify-between rounded-lg border border-line bg-surface p-5 transition-colors hover:border-line-strong"
+                className={`flex flex-col justify-between rounded-lg border border-line bg-surface p-5 transition-colors hover:border-line-strong ${cardAccent}`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-3.5">
                   <div>
@@ -442,12 +514,30 @@ export function OrdersView({
                         {order.clientPhone}
                       </span>
                     </div>
-                    <div className="mt-1 text-xs text-ink-muted">
-                      Échéance {formatDateShort(order.dueDate)} ·{' '}
-                      {order.deliveryMode === 'retrait'
-                        ? 'Retrait boutique'
-                        : `Livraison : ${order.deliveryAddress}`}
-                      {order.notes ? ` · ${order.notes}` : ''}
+                    <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-ink-muted">
+                      <span>Échéance {formatDateShort(order.dueDate)}</span>
+                      {dueAlert && (
+                        <span
+                          className={`inline-flex items-center gap-1 font-semibold ${
+                            dueAlert.level === 'overdue'
+                              ? 'text-danger'
+                              : dueAlert.level === 'today'
+                                ? 'text-warn'
+                                : 'text-ink-muted'
+                          }`}
+                        >
+                          <span aria-hidden="true" className="text-line-strong font-normal">·</span>
+                          {dueAlert.level !== 'soon' && <AlertTriangle className="h-3 w-3" />}
+                          {dueAlert.label}
+                        </span>
+                      )}
+                      <span aria-hidden="true" className="text-line-strong">·</span>
+                      <span>
+                        {order.deliveryMode === 'retrait'
+                          ? 'Retrait boutique'
+                          : `Livraison : ${order.deliveryAddress}`}
+                      </span>
+                      {order.notes ? <span>· {order.notes}</span> : null}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">

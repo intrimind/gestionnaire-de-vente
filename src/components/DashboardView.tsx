@@ -1,9 +1,10 @@
-import { ArrowRight, Plus, Printer, Tag } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Plus, Printer, Tag } from 'lucide-react';
 import type { AppState, NavSection, Product, Sale, UserRole } from '../types';
 import {
   formatDateTime,
   formatDZD,
   formatNumber,
+  getOrderDueAlert,
   orderStatusLabel,
   orderStatusTone,
   paymentMethodLabel,
@@ -28,9 +29,24 @@ export function DashboardView({
   const todaySales = state.sales.filter((s) => s.date.slice(0, 10) === todayStr);
   const todayRevenue = todaySales.reduce((acc, s) => acc + s.total, 0);
   const totalRevenue = state.sales.reduce((acc, s) => acc + s.total, 0);
-  const activeOrders = state.orders.filter(
-    (o) => o.kind === 'commande' && o.status !== 'livre' && o.status !== 'annule'
-  );
+  const activeOrders = state.orders
+    .filter((o) => o.kind === 'commande' && o.status !== 'livre' && o.status !== 'annule')
+    .sort((a, b) => {
+      const aa = getOrderDueAlert(a);
+      const ab = getOrderDueAlert(b);
+      const rank = (x: ReturnType<typeof getOrderDueAlert>) =>
+        !x ? 3 : x.level === 'overdue' ? 0 : x.level === 'today' ? 1 : 2;
+      const diff = rank(aa) - rank(ab);
+      if (diff !== 0) return diff;
+      if (aa && ab) return aa.daysDelta - ab.daysDelta;
+      return 0;
+    });
+  const overdueOrdersCount = activeOrders.filter(
+    (o) => getOrderDueAlert(o)?.level === 'overdue'
+  ).length;
+  const dueTodayOrdersCount = activeOrders.filter(
+    (o) => getOrderDueAlert(o)?.level === 'today'
+  ).length;
   const lowStockProducts = state.products.filter((p) => p.stock <= p.minStock);
 
   const days = Array.from({ length: 7 }, (_, i) => {
@@ -136,10 +152,23 @@ export function DashboardView({
           <span className="mt-2 font-mono text-2xl font-semibold tracking-tight text-ink tabular-nums">
             {formatNumber(activeOrders.length)}
           </span>
-          <span className="mt-1.5 text-xs text-ink-subtle tabular-nums">
-            {formatDZD(activeOrders.reduce((a, o) => a + Math.max(0, o.total - o.depositPaid), 0))}{' '}
-            de solde restant
-          </span>
+          {overdueOrdersCount > 0 || dueTodayOrdersCount > 0 ? (
+            <span
+              className={`mt-1.5 inline-flex items-center gap-1 text-xs font-medium tabular-nums ${
+                overdueOrdersCount > 0 ? 'text-danger' : 'text-warn'
+              }`}
+            >
+              <AlertTriangle className="h-3 w-3 shrink-0" />
+              {overdueOrdersCount > 0
+                ? `${overdueOrdersCount} en retard${dueTodayOrdersCount > 0 ? ` · ${dueTodayOrdersCount} auj.` : ''}`
+                : `${dueTodayOrdersCount} à échéance aujourd’hui`}
+            </span>
+          ) : (
+            <span className="mt-1.5 text-xs text-ink-subtle tabular-nums">
+              {formatDZD(activeOrders.reduce((a, o) => a + Math.max(0, o.total - o.depositPaid), 0))}{' '}
+              de solde restant
+            </span>
+          )}
         </button>
 
         <button
@@ -355,25 +384,41 @@ export function DashboardView({
               </button>
             </div>
             <div className="divide-y divide-line">
-              {activeOrders.slice(0, 3).map((o) => (
-                <div key={o.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-medium text-ink">{o.clientName}</div>
-                    <div className="text-[11px] text-ink-muted">
-                      {o.reference} ·{' '}
-                      <span className={orderStatusTone(o.status)}>
-                        {orderStatusLabel(o.status)}
-                      </span>
+              {activeOrders.slice(0, 3).map((o) => {
+                const dueAlert = getOrderDueAlert(o);
+                return (
+                  <div key={o.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-medium text-ink">{o.clientName}</div>
+                      <div className="text-[11px] text-ink-muted">
+                        {o.reference} ·{' '}
+                        <span className={orderStatusTone(o.status)}>
+                          {orderStatusLabel(o.status)}
+                        </span>
+                        {dueAlert && (
+                          <span
+                            className={`font-semibold ${
+                              dueAlert.level === 'overdue'
+                                ? 'text-danger'
+                                : dueAlert.level === 'today'
+                                  ? 'text-warn'
+                                  : 'text-ink-subtle'
+                            }`}
+                          >
+                            {' '}· {dueAlert.label}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right font-mono text-xs tabular-nums shrink-0">
+                      <div className="font-semibold text-ink">{formatDZD(o.total)}</div>
+                      <div className="text-[11px] text-warn">
+                        Reste {formatDZD(Math.max(0, o.total - o.depositPaid))}
+                      </div>
                     </div>
                   </div>
-                  <div className="text-right font-mono text-xs tabular-nums shrink-0">
-                    <div className="font-semibold text-ink">{formatDZD(o.total)}</div>
-                    <div className="text-[11px] text-warn">
-                      Reste {formatDZD(Math.max(0, o.total - o.depositPaid))}
-                    </div>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

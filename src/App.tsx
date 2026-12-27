@@ -40,7 +40,14 @@ import type {
   UserRole,
 } from './types';
 import { INITIAL_STATE } from './data/seed';
-import { formatDZD, generateBarcode, generateSku, hashPassword, nextId } from './utils/format';
+import {
+  formatDZD,
+  generateBarcode,
+  generateSku,
+  getOrderDueAlert,
+  hashPassword,
+  nextId,
+} from './utils/format';
 import { DashboardView } from './components/DashboardView';
 import { PosView } from './components/PosView';
 import { SalesView } from './components/SalesView';
@@ -1094,6 +1101,13 @@ export default function App() {
   const visibleNavItems = NAV_ITEMS.filter((item) => !item.gerantOnly || role === 'gerant');
   const activeLabel = visibleNavItems.find((n) => n.id === activeNav)?.label ?? 'Tableau de bord';
   const lowStockCount = state.products.filter((p) => p.stock <= p.minStock).length;
+  const overdueOrdersCount = state.orders.filter(
+    (o) => getOrderDueAlert(o)?.level === 'overdue'
+  ).length;
+  const urgentOrdersCount = state.orders.filter((o) => {
+    const level = getOrderDueAlert(o)?.level;
+    return level === 'overdue' || level === 'today';
+  }).length;
 
   const sidebarContent = (
     <div className="flex h-full flex-col border-r border-sidebar-line bg-sidebar text-[#E6E8EB]">
@@ -1141,6 +1155,19 @@ export default function App() {
                   }`}
                 >
                   {lowStockCount}
+                </span>
+              )}
+              {item.id === 'orders' && urgentOrdersCount > 0 && (
+                <span
+                  className={`font-mono text-[10px] font-semibold tabular-nums ${
+                    active
+                      ? 'text-white/90'
+                      : overdueOrdersCount > 0
+                        ? 'text-[#E27A7A]'
+                        : 'text-[#E0A958]'
+                  }`}
+                >
+                  {urgentOrdersCount}
                 </span>
               )}
             </button>

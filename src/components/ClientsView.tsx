@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Eye, Plus, Search } from 'lucide-react';
 import type { Client, CustomerOrder, Sale } from '../types';
-import { formatDateShort, formatDZD, nextId } from '../utils/format';
+import { formatDateShort, formatDZD, getOrderDueAlert, nextId } from '../utils/format';
 import { Modal } from './Modal';
 import { ViewModeToggle, type ViewMode } from './ViewModeToggle';
 
@@ -356,21 +356,37 @@ export function ClientsView({ clients, sales, orders, onSaveClient }: ClientsVie
                 <div className="divide-y divide-line rounded-md border border-line">
                   {orders
                     .filter((o) => o.clientId === selectedClient.id)
-                    .map((o) => (
-                      <div key={o.id} className="flex items-center justify-between px-4 py-2.5">
-                        <div>
-                          <div className="font-mono font-medium text-ink">
-                            {o.reference} · {o.kind === 'commande' ? 'Commande' : 'Devis'}
+                    .map((o) => {
+                      const dueAlert = getOrderDueAlert(o);
+                      return (
+                        <div key={o.id} className="flex items-center justify-between px-4 py-2.5">
+                          <div>
+                            <div className="font-mono font-medium text-ink">
+                              {o.reference} · {o.kind === 'commande' ? 'Commande' : 'Devis'}
+                            </div>
+                            <div className="text-[11px] text-ink-subtle">
+                              Échéance {formatDateShort(o.dueDate)}
+                              {dueAlert && (
+                                <span
+                                  className={`font-semibold ${
+                                    dueAlert.level === 'overdue'
+                                      ? 'text-danger'
+                                      : dueAlert.level === 'today'
+                                        ? 'text-warn'
+                                        : 'text-ink-muted'
+                                  }`}
+                                >
+                                  {' '}· {dueAlert.label}
+                                </span>
+                              )}
+                            </div>
                           </div>
-                          <div className="text-[11px] text-ink-subtle">
-                            Échéance {formatDateShort(o.dueDate)}
-                          </div>
+                          <span className="font-mono font-semibold text-ink tabular-nums">
+                            {formatDZD(o.total)}
+                          </span>
                         </div>
-                        <span className="font-mono font-semibold text-ink tabular-nums">
-                          {formatDZD(o.total)}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                 </div>
               )}
             </div>
