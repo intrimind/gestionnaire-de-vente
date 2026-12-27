@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Printer, X } from 'lucide-react';
 import type { LabelFormat, Product, StoreSettings } from '../types';
 import { formatDZD } from '../utils/format';
@@ -12,10 +12,49 @@ interface PrintLabelModalProps {
   onClose: () => void;
 }
 
-const FORMAT_META: Record<LabelFormat, { label: string; sizeClass: string; barcodeH: number }> = {
-  '40x20': { label: '40 × 20 mm (Petite)', sizeClass: 'w-[190px] min-h-[96px] p-2', barcodeH: 26 },
-  '50x30': { label: '50 × 30 mm (Standard)', sizeClass: 'w-[240px] min-h-[144px] p-3', barcodeH: 38 },
-  '60x40': { label: '60 × 40 mm (Grande)', sizeClass: 'w-[280px] min-h-[184px] p-3.5', barcodeH: 46 },
+const FORMAT_META: Record<
+  LabelFormat,
+  {
+    label: string;
+    sizeClass: string;
+    barcodeH: number;
+    widthMm: number;
+    heightMm: number;
+    printClass: string;
+  }
+> = {
+  '45x35': {
+    label: '45 × 35 mm (Boutique)',
+    sizeClass: 'w-[225px] min-h-[175px] p-2.5',
+    barcodeH: 40,
+    widthMm: 45,
+    heightMm: 35,
+    printClass: 'print:w-[45mm] print:h-[35mm] print:min-h-0 print:p-[2mm]',
+  },
+  '40x20': {
+    label: '40 × 20 mm (Petite)',
+    sizeClass: 'w-[190px] min-h-[96px] p-2',
+    barcodeH: 26,
+    widthMm: 40,
+    heightMm: 20,
+    printClass: 'print:w-[40mm] print:h-[20mm] print:min-h-0 print:p-[1.5mm]',
+  },
+  '50x30': {
+    label: '50 × 30 mm (Standard)',
+    sizeClass: 'w-[240px] min-h-[144px] p-3',
+    barcodeH: 38,
+    widthMm: 50,
+    heightMm: 30,
+    printClass: 'print:w-[50mm] print:h-[30mm] print:min-h-0 print:p-[2mm]',
+  },
+  '60x40': {
+    label: '60 × 40 mm (Grande)',
+    sizeClass: 'w-[280px] min-h-[184px] p-3.5',
+    barcodeH: 46,
+    widthMm: 60,
+    heightMm: 40,
+    printClass: 'print:w-[60mm] print:h-[40mm] print:min-h-0 print:p-[2.5mm]',
+  },
 };
 
 export function PrintLabelModal({
@@ -26,14 +65,20 @@ export function PrintLabelModal({
   onClose,
 }: PrintLabelModalProps) {
   const [copies, setCopies] = useState(1);
-  const [format, setFormat] = useState<LabelFormat>(settings.defaultLabelFormat);
+  const [format, setFormat] = useState<LabelFormat>(
+    settings.defaultLabelFormat in FORMAT_META ? settings.defaultLabelFormat : '45x35'
+  );
   const [showStore, setShowStore] = useState(true);
   const [showPrice, setShowPrice] = useState(true);
   const [showSku, setShowSku] = useState(true);
 
+  useEffect(() => {
+    setFormat(settings.defaultLabelFormat in FORMAT_META ? settings.defaultLabelFormat : '45x35');
+  }, [settings.defaultLabelFormat, product?.id]);
+
   if (!product) return null;
 
-  const meta = FORMAT_META[format];
+  const meta = FORMAT_META[format] ?? FORMAT_META['45x35'];
   const labelCount = Math.max(1, Math.min(24, copies));
 
   return (
@@ -154,11 +199,14 @@ export function PrintLabelModal({
               <span>Aperçu de la planche ({labelCount} étiquette{labelCount > 1 ? 's' : ''})</span>
               <span className="font-mono tabular-nums">{product.barcode}</span>
             </div>
-            <div className="print-area flex flex-wrap gap-3">
+            <style>
+              {`@media print { @page { size: ${meta.widthMm}mm ${meta.heightMm}mm; margin: 0; } }`}
+            </style>
+            <div className="print-area flex flex-wrap gap-3 print:block print:gap-0">
               {Array.from({ length: labelCount }).map((_, idx) => (
                 <div
                   key={idx}
-                  className={`flex flex-col justify-between rounded border border-dashed border-[#888F96] bg-white text-[#111111] ${meta.sizeClass}`}
+                  className={`flex flex-col justify-between overflow-hidden rounded border border-dashed border-[#888F96] bg-white text-[#111111] print:rounded-none print:border-none print:break-after-page print:last:break-after-auto ${meta.sizeClass} ${meta.printClass}`}
                 >
                   <div>
                     <div className="flex items-baseline justify-between gap-2">

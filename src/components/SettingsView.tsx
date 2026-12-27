@@ -289,6 +289,7 @@ export function SettingsView({
                   }
                   className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink"
                 >
+                  <option value="45x35">45 × 35 mm (Boutique)</option>
                   <option value="40x20">40 × 20 mm</option>
                   <option value="50x30">50 × 30 mm (Standard)</option>
                   <option value="60x40">60 × 40 mm</option>

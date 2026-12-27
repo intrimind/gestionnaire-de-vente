@@ -32,6 +32,7 @@ import type {
   Product,
   PurchaseOrder,
   Sale,
+  SaleReturn,
   StockMovement,
   StoreSettings,
   Supplier,
@@ -55,6 +56,7 @@ import {
   PrintPaymentReceiptModal,
   type PaymentReceiptPayload,
 } from './components/PrintPaymentReceiptModal';
+import { PrintReturnReceiptModal } from './components/PrintReturnReceiptModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { Modal } from './components/Modal';
@@ -103,6 +105,7 @@ function mergeWithInitialState(parsed: Partial<AppState>): AppState {
       : INITIAL_STATE.stockMovements,
     clients: Array.isArray(parsed.clients) ? parsed.clients : INITIAL_STATE.clients,
     sales: Array.isArray(parsed.sales) ? parsed.sales : INITIAL_STATE.sales,
+    returns: Array.isArray(parsed.returns) ? parsed.returns : [],
     orders: Array.isArray(parsed.orders) ? parsed.orders : INITIAL_STATE.orders,
     suppliers: Array.isArray(parsed.suppliers) ? parsed.suppliers : INITIAL_STATE.suppliers,
     purchaseOrders: Array.isArray(parsed.purchaseOrders)
@@ -161,6 +164,7 @@ export default function App() {
   const [receiptSale, setReceiptSale] = useState<Sale | null>(null);
   const [labelProduct, setLabelProduct] = useState<Product | null>(null);
   const [paymentReceipt, setPaymentReceipt] = useState<PaymentReceiptPayload | null>(null);
+  const [returnReceipt, setReturnReceipt] = useState<SaleReturn | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const [unlockModalOpen, setUnlockModalOpen] = useState(false);
@@ -520,6 +524,49 @@ export default function App() {
       };
     });
     notify(`Vente ${target.receiptNumber} annulée et stock ajusté.`, 'warn');
+  };
+
+  const handleCreateReturn = (saleReturn: SaleReturn) => {
+    if (role !== 'gerant') return;
+    setState((prev) => {
+      const updatedProducts = prev.products.map((p) => {
+        const retItem = saleReturn.items.find((i) => i.productId === p.id && i.restock);
+        if (!retItem) return p;
+        return { ...p, stock: p.stock + retItem.qty };
+      });
+      const newMovements: StockMovement[] = saleReturn.items.map((item) => ({
+        id: nextId('mv'),
+        date: saleReturn.date,
+        productId: item.productId,
+        productName: item.name,
+        type: item.restock ? 'entree' : 'casse',
+        quantityDelta: item.restock ? item.qty : 0,
+        reason: item.restock
+          ? `Retour client ${saleReturn.returnNumber} (${saleReturn.receiptNumber})`
+          : `Retour défectueux ${saleReturn.returnNumber} · non remis en stock`,
+        user: saleReturn.cashier,
+      }));
+      const refundExpense: Expense | null =
+        saleReturn.resolution === 'remboursement' && saleReturn.totalRefund > 0
+          ? {
+              id: nextId('exp'),
+              date: saleReturn.date.slice(0, 10),
+              label: `Remboursement client · ${saleReturn.clientName}`,
+              category: 'Remboursement client',
+              amount: saleReturn.totalRefund,
+              paymentMethod: saleReturn.method,
+              reference: saleReturn.returnNumber,
+            }
+          : null;
+      return {
+        ...prev,
+        products: updatedProducts,
+        returns: [saleReturn, ...(prev.returns ?? [])],
+        stockMovements: [...newMovements, ...prev.stockMovements],
+        expenses: refundExpense ? [refundExpense, ...prev.expenses] : prev.expenses,
+      };
+    });
+    notify(`Retour ${saleReturn.returnNumber} enregistré (${formatDZD(saleReturn.totalRefund)}).`, 'ok');
   };
 
   const handleSaveProduct = (product: Product, isNew: boolean) => {
@@ -944,6 +991,7 @@ export default function App() {
       stockMovements: [],
       clients: [],
       sales: [],
+      returns: [],
       orders: [],
       suppliers: [],
       purchaseOrders: [],
@@ -1214,8 +1262,11 @@ export default function App() {
           {activeNav === 'sales' && (
             <SalesView
               sales={state.sales}
+              returns={state.returns ?? []}
               role={role}
               onPrintReceipt={setReceiptSale}
+              onPrintReturnReceipt={setReturnReceipt}
+              onCreateReturn={handleCreateReturn}
               onCancelSale={handleCancelSale}
               onNavigate={navigate}
             />
@@ -1326,6 +1377,11 @@ export default function App() {
         receipt={paymentReceipt}
         settings={state.settings}
         onClose={() => setPaymentReceipt(null)}
+      />
+      <PrintReturnReceiptModal
+        saleReturn={returnReceipt}
+        settings={state.settings}
+        onClose={() => setReturnReceipt(null)}
       />
 
       {/* Manager Password Modal */}

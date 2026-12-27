@@ -85,6 +85,33 @@ export interface Sale {
   note?: string;
 }
 
+export type ReturnResolution = 'remboursement' | 'avoir' | 'echange';
+
+export interface ReturnItem {
+  productId: string;
+  name: string;
+  sku: string;
+  qty: number;
+  unitPrice: number;
+  restock: boolean;
+}
+
+export interface SaleReturn {
+  id: string;
+  returnNumber: string;
+  saleId: string;
+  receiptNumber: string;
+  date: string; // ISO
+  clientId?: string;
+  clientName: string;
+  items: ReturnItem[];
+  totalRefund: number;
+  resolution: ReturnResolution;
+  method: PaymentMethod;
+  reason: string;
+  cashier: string;
+}
+
 export type OrderStatus =
   | 'en_attente'
   | 'commande_fournisseur'
@@ -173,7 +200,7 @@ export interface Expense {
   reference?: string;
 }
 
-export type LabelFormat = '50x30' | '40x20' | '60x40';
+export type LabelFormat = '45x35' | '50x30' | '40x20' | '60x40';
 
 export interface StoreSettings {
   storeName: string;
@@ -200,6 +227,7 @@ export interface AppState {
   stockMovements: StockMovement[];
   clients: Client[];
   sales: Sale[];
+  returns?: SaleReturn[];
   orders: CustomerOrder[];
   suppliers: Supplier[];
   purchaseOrders: PurchaseOrder[];

@@ -46,7 +46,7 @@ export const INITIAL_STATE: AppState = {
     nis: '002116010045821',
     receiptWidth: '80mm',
     receiptFooter: 'Merci pour votre visite chez Décor Home.\nÉchange possible sous 7 jours sur présentation du ticket.',
-    defaultLabelFormat: '50x30',
+    defaultLabelFormat: '45x35',
     barcodePrefix: '613',
     cashDrawerOpening: 25000,
     autoPrintReceipt: false,
