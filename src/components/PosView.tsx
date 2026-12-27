@@ -10,7 +10,7 @@ import type {
   UserRole,
 } from '../types';
 import {
-  digitFromKeyCode,
+  digitFromKeyEvent,
   formatDZD,
   nextId,
   normalizeScannerBarcode,
@@ -64,6 +64,11 @@ export function PosView({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [postSalePrompt, setPostSalePrompt] = useState<Sale | null>(null);
   const barcodeRef = useRef<HTMLInputElement>(null);
+  const scanBufferRef = useRef('');
+  const globalScanRef = useRef<{ buffer: string; lastTs: number }>({ buffer: '', lastTs: 0 });
+  const productsRef = useRef(products);
+  productsRef.current = products;
+  const submitScannedCodeRef = useRef<(raw: string) => void>(() => {});
 
   useEffect(() => {
     try {
@@ -83,11 +88,49 @@ export function PosView({
       if (e.key === 'F2') {
         e.preventDefault();
         barcodeRef.current?.focus();
+        return;
+      }
+
+      if (confirmOpen || postSalePrompt) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      const now = Date.now();
+      const gap = now - globalScanRef.current.lastTs;
+
+      if (e.key === 'Enter') {
+        const captured = globalScanRef.current.buffer;
+        globalScanRef.current = { buffer: '', lastTs: 0 };
+        if (captured.length >= 6 && gap < 250) {
+          e.preventDefault();
+          submitScannedCodeRef.current(captured);
+        }
+        return;
+      }
+
+      const digit = digitFromKeyEvent(e);
+      if (digit !== null) {
+        globalScanRef.current = {
+          buffer: gap < 120 ? globalScanRef.current.buffer + digit : digit,
+          lastTs: now,
+        };
+      } else if (gap >= 120) {
+        globalScanRef.current = { buffer: '', lastTs: 0 };
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [confirmOpen, postSalePrompt]);
 
   const filteredProducts = useMemo(() => {
     const raw = search.trim();
@@ -135,12 +178,11 @@ export function PosView({
     });
   };
 
-  const handleBarcodeSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const normalized = normalizeScannerBarcode(barcodeInput);
+  const submitScannedCode = (rawValue: string) => {
+    const normalized = normalizeScannerBarcode(rawValue);
     const code = normalized.toLowerCase();
     if (!code) return;
-    const found = products.find(
+    const found = productsRef.current.find(
       (p) => p.barcode.toLowerCase() === code || p.sku.toLowerCase() === code
     );
     if (found) {
@@ -149,7 +191,15 @@ export function PosView({
     } else {
       onNotify(`Aucun article trouvé pour le code « ${normalized} »`, 'danger');
     }
+    scanBufferRef.current = '';
     setBarcodeInput('');
+  };
+  submitScannedCodeRef.current = submitScannedCode;
+
+  const handleBarcodeSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = scanBufferRef.current || barcodeInput;
+    submitScannedCode(raw);
   };
 
   const updateQty = (productId: string, delta: number) => {
@@ -270,13 +320,27 @@ export function PosView({
                 value={barcodeInput}
                 onKeyDown={(e) => {
                   if (e.ctrlKey || e.metaKey || e.altKey) return;
-                  const digit = digitFromKeyCode(e.code);
-                  if (digit !== null && e.key !== digit && !/^[A-Za-z]/.test(barcodeInput)) {
+                  if (e.key === 'Enter') {
                     e.preventDefault();
-                    setBarcodeInput((prev) => prev + digit);
+                    submitScannedCode(scanBufferRef.current || barcodeInput);
+                    return;
+                  }
+                  const digit = digitFromKeyEvent(e);
+                  const currentBuf = scanBufferRef.current;
+                  if (digit !== null && !/^[A-Za-z]/.test(currentBuf)) {
+                    if (e.key !== digit) {
+                      e.preventDefault();
+                      const next = currentBuf + digit;
+                      scanBufferRef.current = next;
+                      setBarcodeInput(next);
+                    }
                   }
                 }}
-                onChange={(e) => setBarcodeInput(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  scanBufferRef.current = next;
+                  setBarcodeInput(next);
+                }}
                 placeholder="Scanner code-barres ou SKU…"
                 className="w-full rounded-md border border-accent/60 bg-surface py-2 pl-9 pr-3 font-mono text-xs text-ink placeholder:font-sans placeholder:text-ink-subtle"
               />

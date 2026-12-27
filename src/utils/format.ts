@@ -71,14 +71,24 @@ export function generateBarcode(prefix = '613', existingBarcodes: string[] = [])
 const AZERTY_DIGIT_MAP: Record<string, string> = {
   '&': '1',
   'é': '2',
+  'É': '2',
   '"': '3',
+  '“': '3',
+  '”': '3',
   "'": '4',
+  '’': '4',
+  '‘': '4',
   '(': '5',
   '-': '6',
+  '–': '6',
+  '—': '6',
   'è': '7',
+  'È': '7',
   '_': '8',
   'ç': '9',
+  'Ç': '9',
   'à': '0',
+  'À': '0',
 };
 
 const ARABIC_DIGIT_MAP: Record<string, string> = {
@@ -100,8 +110,33 @@ export function digitFromKeyCode(code: string): string | null {
   return null;
 }
 
+export function digitFromKeyEvent(e: {
+  code?: string;
+  key?: string;
+  keyCode?: number;
+  which?: number;
+}): string | null {
+  if (e.code) {
+    const byCode = digitFromKeyCode(e.code);
+    if (byCode !== null) return byCode;
+  }
+  if (e.key && /^[0-9]$/.test(e.key)) {
+    return e.key;
+  }
+  if (e.key && AZERTY_DIGIT_MAP[e.key]) {
+    return AZERTY_DIGIT_MAP[e.key];
+  }
+  if (e.key && ARABIC_DIGIT_MAP[e.key]) {
+    return ARABIC_DIGIT_MAP[e.key];
+  }
+  const kc = e.keyCode || e.which || 0;
+  if (kc >= 48 && kc <= 57) return String(kc - 48);
+  if (kc >= 96 && kc <= 105) return String(kc - 96);
+  return null;
+}
+
 export function normalizeScannerBarcode(raw: string): string {
-  const trimmed = raw.trim();
+  const trimmed = raw.replace(/[\r\n\t\u200e\u200f\u202a-\u202e]/g, '').trim();
   if (!trimmed) return '';
   if (/^[0-9]+$/.test(trimmed)) return trimmed;
 

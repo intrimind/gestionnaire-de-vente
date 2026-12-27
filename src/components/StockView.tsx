@@ -12,7 +12,7 @@ import {
 import type { Product, StockMovement, Supplier, UserRole } from '../types';
 import {
   computeMarginPercent,
-  digitFromKeyCode,
+  digitFromKeyEvent,
   exportToCsv,
   formatDateTime,
   formatDZD,
@@ -794,12 +794,20 @@ export function StockView({
                     value={editingProduct.barcode}
                     onKeyDown={(e) => {
                       if (e.ctrlKey || e.metaKey || e.altKey) return;
-                      const digit = digitFromKeyCode(e.code);
+                      const digit = digitFromKeyEvent(e);
                       if (digit !== null && e.key !== digit) {
                         e.preventDefault();
-                        setEditingProduct((prev) =>
-                          prev ? { ...prev, barcode: prev.barcode + digit } : prev
-                        );
+                        const input = e.currentTarget;
+                        const start = input.selectionStart ?? input.value.length;
+                        const end = input.selectionEnd ?? input.value.length;
+                        setEditingProduct((prev) => {
+                          if (!prev) return prev;
+                          const cur = prev.barcode;
+                          return {
+                            ...prev,
+                            barcode: cur.slice(0, start) + digit + cur.slice(end),
+                          };
+                        });
                       }
                     }}
                     onChange={(e) =>
