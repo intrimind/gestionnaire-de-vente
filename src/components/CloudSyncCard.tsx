@@ -69,6 +69,9 @@ export function CloudSyncCard({
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
+          options: {
+            emailRedirectTo: window.location.origin,
+          },
         });
         if (error) {
           setAuthError(translateAuthError(error.message));

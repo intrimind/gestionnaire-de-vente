@@ -70,6 +70,7 @@ import {
 
 const STORAGE_KEY = 'decor-home-state-v1';
 const UPDATED_AT_KEY = 'decor-home-updated-at-v1';
+const LAST_SYNCED_KEY = 'decor-home-last-synced-at-v1';
 const THEME_KEY = 'decor-home-theme';
 
 interface ToastMessage {
@@ -136,9 +137,9 @@ function loadInitialState(): AppState {
   }
 }
 
-function loadInitialUpdatedAt(): string | null {
+function loadInitialLastSyncedAt(): string | null {
   try {
-    return window.localStorage.getItem(UPDATED_AT_KEY);
+    return window.localStorage.getItem(LAST_SYNCED_KEY);
   } catch {
     return null;
   }
@@ -175,7 +176,7 @@ export default function App() {
   const [cloudUserId, setCloudUserId] = useState<string | null>(null);
   const [cloudUserEmail, setCloudUserEmail] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('idle');
-  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => loadInitialUpdatedAt());
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => loadInitialLastSyncedAt());
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const hasMountedRef = useRef(false);
@@ -226,7 +227,41 @@ export default function App() {
   }, []);
 
   const formatSyncErr = (err: unknown): string => {
-    if (err instanceof Error && err.message) return err.message;
+    let rawMessage = '';
+    let code = '';
+    let hint = '';
+
+    if (err instanceof Error) {
+      rawMessage = err.message ?? '';
+    } else if (err && typeof err === 'object') {
+      const obj = err as { message?: unknown; code?: unknown; hint?: unknown; error_description?: unknown };
+      if (typeof obj.message === 'string') rawMessage = obj.message;
+      else if (typeof obj.error_description === 'string') rawMessage = obj.error_description;
+      if (typeof obj.code === 'string') code = obj.code;
+      if (typeof obj.hint === 'string') hint = obj.hint;
+    }
+
+    const lower = rawMessage.toLowerCase();
+    if (
+      code === '42P01' ||
+      code === 'PGRST205' ||
+      lower.includes('could not find the table') ||
+      lower.includes('does not exist')
+    ) {
+      return 'La table « store_state » est introuvable dans Supabase. Exécutez le script supabase/schema.sql dans SQL Editor.';
+    }
+    if (code === '42501' || lower.includes('row-level security') || lower.includes('permission denied')) {
+      return 'Accès refusé par les règles de sécurité Supabase (RLS). Vérifiez les politiques de la table store_state.';
+    }
+    if (code === 'PGRST301' || lower.includes('jwt') || lower.includes('not authenticated')) {
+      return 'Session expirée : déconnectez-vous puis reconnectez-vous à votre compte Supabase.';
+    }
+    if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('load failed')) {
+      return 'Connexion réseau impossible vers Supabase. Vérifiez Internet ou l’URL VITE_SUPABASE_URL.';
+    }
+    if (rawMessage) {
+      return [code ? `[${code}]` : '', rawMessage, hint ? `(${hint})` : ''].filter(Boolean).join(' ');
+    }
     return 'Impossible de contacter Supabase pour le moment.';
   };
 
@@ -241,6 +276,7 @@ export default function App() {
     try {
       const serverUpdatedAt = await pushStoreState(cloudUserId, stateRef.current);
       window.localStorage.setItem(UPDATED_AT_KEY, serverUpdatedAt);
+      window.localStorage.setItem(LAST_SYNCED_KEY, serverUpdatedAt);
       setLastSyncedAt(serverUpdatedAt);
       setSyncStatus('synced');
       notify('Données envoyées vers Supabase.', 'ok');
@@ -268,6 +304,7 @@ export default function App() {
       skipNextPushRef.current = true;
       setState(mergeWithInitialState(snapshot.data));
       window.localStorage.setItem(UPDATED_AT_KEY, snapshot.updatedAt);
+      window.localStorage.setItem(LAST_SYNCED_KEY, snapshot.updatedAt);
       setLastSyncedAt(snapshot.updatedAt);
       setSyncStatus('synced');
       notify('Données récupérées depuis Supabase.', 'ok');
@@ -297,12 +334,14 @@ export default function App() {
           skipNextPushRef.current = true;
           setState(mergeWithInitialState(snapshot.data));
           window.localStorage.setItem(UPDATED_AT_KEY, snapshot.updatedAt);
+          window.localStorage.setItem(LAST_SYNCED_KEY, snapshot.updatedAt);
           setLastSyncedAt(snapshot.updatedAt);
           setSyncStatus('synced');
           if (!silent) notify('Données mises à jour depuis Supabase.', 'ok');
         } else {
           const serverUpdatedAt = await pushStoreState(uid, stateRef.current);
           window.localStorage.setItem(UPDATED_AT_KEY, serverUpdatedAt);
+          window.localStorage.setItem(LAST_SYNCED_KEY, serverUpdatedAt);
           setLastSyncedAt(serverUpdatedAt);
           setSyncStatus('synced');
           if (!silent) notify('Synchronisation Supabase réussie.', 'ok');
@@ -388,6 +427,7 @@ export default function App() {
       pushStoreState(cloudUserId, stateRef.current)
         .then((serverUpdatedAt) => {
           window.localStorage.setItem(UPDATED_AT_KEY, serverUpdatedAt);
+          window.localStorage.setItem(LAST_SYNCED_KEY, serverUpdatedAt);
           setLastSyncedAt(serverUpdatedAt);
           setSyncStatus('synced');
         })
