@@ -18,6 +18,12 @@ const FORMAT_META: Record<
     label: string;
     sizeClass: string;
     barcodeH: number;
+    barcodeWrapClass: string;
+    storeClass: string;
+    skuClass: string;
+    nameClass: string;
+    variantClass: string;
+    priceClass: string;
     widthMm: number;
     heightMm: number;
     printClass: string;
@@ -26,7 +32,13 @@ const FORMAT_META: Record<
   '45x35': {
     label: '45 × 35 mm (Boutique)',
     sizeClass: 'w-[225px] min-h-[175px] p-2.5',
-    barcodeH: 30,
+    barcodeH: 20,
+    barcodeWrapClass: 'max-h-[46px] print:max-h-[10.5mm]',
+    storeClass: 'text-[11px] print:text-[8.5pt]',
+    skuClass: 'text-[8px] print:text-[6pt]',
+    nameClass: 'text-[10.5px] print:text-[8pt]',
+    variantClass: 'text-[8px] print:text-[6pt]',
+    priceClass: 'text-[19px] print:text-[15.5pt]',
     widthMm: 45,
     heightMm: 35,
     printClass: 'print:w-[45mm] print:h-[35mm] print:min-h-0 print:px-[2mm] print:py-[1.5mm]',
@@ -34,23 +46,41 @@ const FORMAT_META: Record<
   '40x20': {
     label: '40 × 20 mm (Petite)',
     sizeClass: 'w-[190px] min-h-[96px] p-2',
-    barcodeH: 20,
+    barcodeH: 15,
+    barcodeWrapClass: 'max-h-[30px] print:max-h-[7mm]',
+    storeClass: 'text-[9px] print:text-[6.5pt]',
+    skuClass: 'text-[7px] print:text-[5.5pt]',
+    nameClass: 'text-[8.5px] print:text-[6.5pt]',
+    variantClass: 'text-[7px] print:text-[5.5pt]',
+    priceClass: 'text-[12px] print:text-[9.5pt]',
     widthMm: 40,
     heightMm: 20,
     printClass: 'print:w-[40mm] print:h-[20mm] print:min-h-0 print:px-[1.5mm] print:py-[1mm]',
   },
   '50x30': {
     label: '50 × 30 mm (Standard)',
-    sizeClass: 'w-[240px] min-h-[144px] p-3',
-    barcodeH: 28,
+    sizeClass: 'w-[240px] min-h-[144px] p-2.5',
+    barcodeH: 18,
+    barcodeWrapClass: 'max-h-[40px] print:max-h-[9.5mm]',
+    storeClass: 'text-[11px] print:text-[8.5pt]',
+    skuClass: 'text-[8px] print:text-[6pt]',
+    nameClass: 'text-[10.5px] print:text-[8pt]',
+    variantClass: 'text-[8px] print:text-[6pt]',
+    priceClass: 'text-[17px] print:text-[14pt]',
     widthMm: 50,
     heightMm: 30,
     printClass: 'print:w-[50mm] print:h-[30mm] print:min-h-0 print:px-[2mm] print:py-[1.5mm]',
   },
   '60x40': {
     label: '60 × 40 mm (Grande)',
-    sizeClass: 'w-[280px] min-h-[184px] p-3.5',
-    barcodeH: 40,
+    sizeClass: 'w-[280px] min-h-[186px] p-3',
+    barcodeH: 21,
+    barcodeWrapClass: 'max-h-[52px] print:max-h-[12mm]',
+    storeClass: 'text-[12.5px] print:text-[9.5pt]',
+    skuClass: 'text-[8.5px] print:text-[6.5pt]',
+    nameClass: 'text-[12px] print:text-[9.5pt]',
+    variantClass: 'text-[9px] print:text-[7pt]',
+    priceClass: 'text-[23px] print:text-[18pt]',
     widthMm: 60,
     heightMm: 40,
     printClass: 'print:w-[60mm] print:h-[40mm] print:min-h-0 print:px-[2.5mm] print:py-[2mm]',
@@ -206,44 +236,56 @@ export function PrintLabelModal({
               {Array.from({ length: labelCount }).map((_, idx) => (
                 <div
                   key={idx}
-                  className={`flex flex-col justify-between overflow-hidden rounded border border-dashed border-[#888F96] bg-white text-[#111111] print:rounded-none print:border-none print:break-after-page print:last:break-after-auto ${meta.sizeClass} ${meta.printClass}`}
+                  className={`flex flex-col justify-between overflow-hidden rounded border border-dashed border-[#888F96] bg-white text-black print:rounded-none print:border-none print:break-after-page print:last:break-after-auto ${meta.sizeClass} ${meta.printClass}`}
                 >
                   <div className="shrink-0">
                     <div className="flex items-baseline justify-between gap-1.5">
                       {showStore && (
-                        <span className="font-display text-[11px] font-semibold leading-none tracking-wide truncate">
+                        <span
+                          className={`font-sans font-bold leading-none tracking-tight text-black truncate ${meta.storeClass}`}
+                        >
                           {settings.storeName}
                         </span>
                       )}
                       {showSku && (
-                        <span className="font-mono text-[8px] leading-none text-[#555555] shrink-0">
+                        <span
+                          className={`font-mono font-medium leading-none text-black shrink-0 ${meta.skuClass}`}
+                        >
                           {product.sku}
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 text-[10px] font-semibold leading-tight line-clamp-1">
+                    <div
+                      className={`mt-1 font-bold leading-tight text-black line-clamp-1 ${meta.nameClass}`}
+                    >
                       {product.name}
                     </div>
                     {format !== '40x20' && product.variant && (
-                      <div className="text-[8px] leading-tight text-[#555555] truncate">
+                      <div
+                        className={`font-medium leading-tight text-black truncate ${meta.variantClass}`}
+                      >
                         {product.variant}
                       </div>
                     )}
                   </div>
 
-                  <div className="my-1 flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-                    <BarcodeSvg
-                      value={product.barcode}
-                      height={meta.barcodeH}
-                      className="max-h-full"
-                    />
-                  </div>
-
                   {showPrice && (
-                    <div className="shrink-0 text-right font-mono text-[11px] font-semibold leading-none tracking-tight tabular-nums">
+                    <div
+                      className={`my-0.5 shrink-0 border-t border-black pt-1 text-center font-mono font-bold leading-none tracking-tight text-black tabular-nums ${meta.priceClass}`}
+                    >
                       {formatDZD(product.salePrice)}
                     </div>
                   )}
+
+                  <div
+                    className={`flex w-full shrink-0 items-center justify-center overflow-hidden ${meta.barcodeWrapClass}`}
+                  >
+                    <BarcodeSvg
+                      value={product.barcode}
+                      height={meta.barcodeH}
+                      className="h-full max-h-full w-[94%] mx-auto"
+                    />
+                  </div>
                 </div>
               ))}
             </div>

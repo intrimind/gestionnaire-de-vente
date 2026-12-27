@@ -54,7 +54,7 @@ export function BarcodeSvg({ value, height = 40, showValue = true, className = '
     return { bars: widths, totalWidth: x + 6 };
   }, [value]);
 
-  const svgHeight = showValue ? height + 15 : height;
+  const svgHeight = showValue ? height + 12 : height;
 
   return (
     <svg
@@ -68,17 +68,18 @@ export function BarcodeSvg({ value, height = 40, showValue = true, className = '
       {bars
         .filter((b) => b.dark)
         .map((b, idx) => (
-          <rect key={idx} x={b.x} y={2} width={b.w} height={height - 2} fill="#111111" />
+          <rect key={idx} x={b.x} y={1} width={b.w} height={height - 1} fill="#000000" />
         ))}
       {showValue && (
         <text
           x={totalWidth / 2}
-          y={height + 11}
+          y={height + 9.5}
           textAnchor="middle"
-          fontSize="10"
+          fontSize="8.5"
           fontFamily="IBM Plex Mono, monospace"
-          fill="#111111"
-          letterSpacing="1.4"
+          fontWeight="600"
+          fill="#000000"
+          letterSpacing="1"
         >
           {value}
         </text>
