@@ -63,7 +63,7 @@ export async function pullStoreState(userId: string): Promise<CloudSnapshot | nu
 
 export async function pushStoreState(userId: string, state: AppState): Promise<string> {
   if (!supabase) {
-    throw new Error('Supabase n’est pas configuré.');
+    throw new Error('Le service cloud n’est pas configuré.');
   }
   const nowIso = new Date().toISOString();
   const { data, error } = await supabase

@@ -414,9 +414,9 @@ export function SettingsView({
               Données hors ligne & synchronisation
             </h2>
             <p className="mt-3 text-xs leading-relaxed text-ink-muted">
-              Toutes vos données sont enregistrées localement dans ce navigateur afin de fonctionner
-              sans coupure même sans Internet. La structure est prête pour être reliée à Supabase
-              (via GitHub / Vercel) dès que vous le souhaiterez.
+              Toutes vos données sont enregistrées localement sur cet appareil pour fonctionner
+              sans coupure même sans Internet, et sauvegardées automatiquement dans le cloud dès
+              que vous êtes connecté.
             </p>
             <div className="mt-4 space-y-2.5">
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -531,7 +531,7 @@ export function SettingsView({
         </div>
       </form>
 
-      {/* Compte & Synchronisation Supabase */}
+      {/* Compte & Synchronisation cloud */}
       <CloudSyncCard
         userEmail={cloudUserEmail}
         syncStatus={syncStatus}
@@ -639,8 +639,8 @@ export function SettingsView({
             )}
           </div>
           <p className="text-[11px] text-ink-subtle">
-            Mode hors ligne : protège l’accès sur ce poste en boutique. Une authentification complète
-            multi-appareils sera assurée lors de la connexion à Supabase.
+            Protège l’accès aux sections sensibles (Fournisseurs, Comptabilité, Paramètres) sur
+            cet appareil en boutique.
           </p>
         </form>
       </section>
@@ -651,7 +651,7 @@ export function SettingsView({
           <h2 className="text-sm font-semibold text-ink">Catégories personnalisées</h2>
           <p className="mt-0.5 text-xs text-ink-muted">
             Ajoutez ou supprimez vos propres catégories pour le catalogue et la comptabilité. Les
-            modifications sont conservées localement et prêtes pour la future synchronisation cloud.
+            modifications sont conservées localement et synchronisées automatiquement dans le cloud.
           </p>
         </div>
         <div className="mt-5 grid grid-cols-1 gap-6 md:grid-cols-2">

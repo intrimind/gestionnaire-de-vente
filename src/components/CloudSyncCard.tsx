@@ -64,7 +64,7 @@ export function CloudSyncCard({
           return;
         }
         setPassword('');
-        onNotify('Connecté à Supabase — synchronisation en cours.', 'ok');
+        onNotify('Connecté au cloud — synchronisation en cours.', 'ok');
       } else {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
@@ -79,7 +79,7 @@ export function CloudSyncCard({
         }
         setPassword('');
         if (data.session) {
-          onNotify('Compte créé et connecté à Supabase.', 'ok');
+          onNotify('Compte créé et synchronisation activée.', 'ok');
         } else {
           onNotify(
             'Compte créé : confirmez l’e-mail reçu puis connectez-vous.',
@@ -97,7 +97,7 @@ export function CloudSyncCard({
     if (!supabase) return;
     await supabase.auth.signOut();
     setConfirmPull(false);
-    onNotify('Déconnecté de Supabase (vos données locales restent conservées).', 'ok');
+    onNotify('Déconnecté du cloud (vos données locales restent conservées).', 'ok');
   };
 
   const statusMeta: Record<CloudSyncStatus, { label: string; tone: string }> = {
@@ -116,7 +116,7 @@ export function CloudSyncCard({
         <div>
           <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
             <Cloud className="h-4 w-4 text-accent-text" />
-            Compte & synchronisation Supabase
+            Compte & synchronisation cloud
           </h2>
           <p className="mt-0.5 text-xs text-ink-muted">
             Vos données restent toujours disponibles hors ligne sur ce PC et se synchronisent dès que
@@ -130,19 +130,10 @@ export function CloudSyncCard({
 
       {!isSupabaseConfigured ? (
         <div className="mt-4 space-y-2 rounded-md border border-line bg-canvas p-4 text-xs text-ink-muted">
-          <p className="font-medium text-ink">Connexion Supabase non configurée sur cet environnement</p>
+          <p className="font-medium text-ink">Synchronisation cloud non configurée</p>
           <p>
-            Ajoutez les deux variables suivantes dans <strong>Vercel → Settings → Environment Variables</strong>{' '}
-            (ou dans un fichier <code className="font-mono text-ink">.env</code> local) puis relancez le
-            déploiement :
-          </p>
-          <ul className="list-disc space-y-1 pl-5 font-mono text-[11px] text-ink">
-            <li>VITE_SUPABASE_URL</li>
-            <li>VITE_SUPABASE_PUBLISHABLE_KEY</li>
-          </ul>
-          <p className="pt-1 text-[11px] text-ink-subtle">
-            Exécutez aussi une fois le script <code className="font-mono">supabase/schema.sql</code>{' '}
-            dans l’onglet <strong>SQL Editor</strong> de votre projet Supabase.
+            Le service cloud n’est pas encore activé sur cet environnement. Toutes vos données
+            continuent d’être enregistrées localement sur cet appareil.
           </p>
         </div>
       ) : !userEmail ? (
@@ -222,7 +213,7 @@ export function CloudSyncCard({
             {authBusy
               ? 'Connexion…'
               : authMode === 'login'
-                ? 'Se connecter à Supabase'
+                ? 'Se connecter'
                 : 'Créer le compte et activer la synchro'}
           </button>
         </form>

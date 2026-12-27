@@ -248,21 +248,21 @@ export default function App() {
       lower.includes('could not find the table') ||
       lower.includes('does not exist')
     ) {
-      return 'La table « store_state » est introuvable dans Supabase. Exécutez le script supabase/schema.sql dans SQL Editor.';
+      return 'Espace de stockage cloud introuvable. Contactez l’administrateur.';
     }
     if (code === '42501' || lower.includes('row-level security') || lower.includes('permission denied')) {
-      return 'Accès refusé par les règles de sécurité Supabase (RLS). Vérifiez les politiques de la table store_state.';
+      return `Accès refusé par le serveur cloud. ${rawMessage ? `Détail : ${rawMessage}` : 'Vérifiez les droits d’accès.'}`;
     }
     if (code === 'PGRST301' || lower.includes('jwt') || lower.includes('not authenticated')) {
-      return 'Session expirée : déconnectez-vous puis reconnectez-vous à votre compte Supabase.';
+      return 'Session expirée : déconnectez-vous puis reconnectez-vous à votre compte.';
     }
     if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('load failed')) {
-      return 'Connexion réseau impossible vers Supabase. Vérifiez Internet ou l’URL VITE_SUPABASE_URL.';
+      return 'Connexion réseau impossible vers le serveur cloud. Vérifiez votre accès Internet.';
     }
     if (rawMessage) {
       return [code ? `[${code}]` : '', rawMessage, hint ? `(${hint})` : ''].filter(Boolean).join(' ');
     }
-    return 'Impossible de contacter Supabase pour le moment.';
+    return 'Impossible de contacter le serveur cloud pour le moment.';
   };
 
   const handlePushCloud = useCallback(async () => {
@@ -279,7 +279,7 @@ export default function App() {
       window.localStorage.setItem(LAST_SYNCED_KEY, serverUpdatedAt);
       setLastSyncedAt(serverUpdatedAt);
       setSyncStatus('synced');
-      notify('Données envoyées vers Supabase.', 'ok');
+      notify('Données envoyées vers le cloud.', 'ok');
     } catch (err) {
       setSyncStatus('error');
       setSyncError(formatSyncErr(err));
@@ -298,7 +298,7 @@ export default function App() {
       const snapshot = await pullStoreState(cloudUserId);
       if (!snapshot) {
         setSyncStatus('synced');
-        notify('Aucune sauvegarde trouvée sur Supabase pour ce compte.', 'warn');
+        notify('Aucune sauvegarde trouvée dans le cloud pour ce compte.', 'warn');
         return;
       }
       skipNextPushRef.current = true;
@@ -307,7 +307,7 @@ export default function App() {
       window.localStorage.setItem(LAST_SYNCED_KEY, snapshot.updatedAt);
       setLastSyncedAt(snapshot.updatedAt);
       setSyncStatus('synced');
-      notify('Données récupérées depuis Supabase.', 'ok');
+      notify('Données récupérées depuis le cloud.', 'ok');
     } catch (err) {
       setSyncStatus('error');
       setSyncError(formatSyncErr(err));
@@ -337,14 +337,14 @@ export default function App() {
           window.localStorage.setItem(LAST_SYNCED_KEY, snapshot.updatedAt);
           setLastSyncedAt(snapshot.updatedAt);
           setSyncStatus('synced');
-          if (!silent) notify('Données mises à jour depuis Supabase.', 'ok');
+          if (!silent) notify('Données mises à jour depuis le cloud.', 'ok');
         } else {
           const serverUpdatedAt = await pushStoreState(uid, stateRef.current);
           window.localStorage.setItem(UPDATED_AT_KEY, serverUpdatedAt);
           window.localStorage.setItem(LAST_SYNCED_KEY, serverUpdatedAt);
           setLastSyncedAt(serverUpdatedAt);
           setSyncStatus('synced');
-          if (!silent) notify('Synchronisation Supabase réussie.', 'ok');
+          if (!silent) notify('Synchronisation cloud réussie.', 'ok');
         }
       } catch (err) {
         setSyncStatus('error');
