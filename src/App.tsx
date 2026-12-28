@@ -787,11 +787,24 @@ export default function App() {
   };
 
   const handleSaveSupplier = (supplier: Supplier) => {
+    const isNew = !state.suppliers.some((s) => s.id === supplier.id);
     setState((prev) => ({
       ...prev,
-      suppliers: [supplier, ...prev.suppliers],
+      suppliers: isNew
+        ? [supplier, ...prev.suppliers]
+        : prev.suppliers.map((s) => (s.id === supplier.id ? supplier : s)),
+      purchaseOrders: isNew
+        ? prev.purchaseOrders
+        : prev.purchaseOrders.map((po) =>
+            po.supplierId === supplier.id ? { ...po, supplierName: supplier.name } : po
+          ),
     }));
-    notify(`Fournisseur « ${supplier.name} » ajouté.`, 'ok');
+    notify(
+      isNew
+        ? `Fournisseur « ${supplier.name} » ajouté.`
+        : `Fiche fournisseur « ${supplier.name} » mise à jour.`,
+      'ok'
+    );
   };
 
   const applyPurchaseOrderToInventory = (

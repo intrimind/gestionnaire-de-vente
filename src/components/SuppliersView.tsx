@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   FileSpreadsheet,
+  Pencil,
   Plus,
   ScanBarcode,
   Tag,
@@ -91,9 +92,10 @@ export function SuppliersView({
   const [tab, setTab] = useState<'bons' | 'fournisseurs'>('bons');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [supModal, setSupModal] = useState(false);
+  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
   const [poModal, setPoModal] = useState(false);
 
-  const [newSup, setNewSup] = useState<Omit<Supplier, 'id'>>({
+  const emptySupplierForm = (): Omit<Supplier, 'id'> => ({
     name: '',
     contactName: '',
     phone: '',
@@ -104,6 +106,8 @@ export function SuppliersView({
     leadTimeDays: 0,
     notes: '',
   });
+
+  const [newSup, setNewSup] = useState<Omit<Supplier, 'id'>>(emptySupplierForm);
 
   // BL entry form state
   const [blSupplierId, setBlSupplierId] = useState('');
@@ -155,21 +159,46 @@ export function SuppliersView({
     setPoModal(true);
   };
 
-  const handleCreateSupplier = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newSup.name.trim()) return;
-    onSaveSupplier({ id: nextId('sup'), ...newSup });
+  const openNewSupplierModal = () => {
+    setEditingSupplierId(null);
+    setNewSup(emptySupplierForm());
+    setSupModal(true);
+  };
+
+  const openEditSupplierModal = (sup: Supplier) => {
+    setEditingSupplierId(sup.id);
     setNewSup({
-      name: '',
-      contactName: '',
-      phone: '',
-      email: '',
-      city: '',
-      country: '',
-      specialty: '',
-      leadTimeDays: 0,
-      notes: '',
+      name: sup.name,
+      contactName: sup.contactName || '',
+      phone: sup.phone || '',
+      email: sup.email || '',
+      city: sup.city || '',
+      country: sup.country || '',
+      specialty: sup.specialty || '',
+      leadTimeDays: sup.leadTimeDays || 0,
+      notes: sup.notes || '',
     });
+    setSupModal(true);
+  };
+
+  const handleSubmitSupplier = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = newSup.name.trim();
+    if (!trimmedName) return;
+    onSaveSupplier({
+      id: editingSupplierId || nextId('sup'),
+      ...newSup,
+      name: trimmedName,
+      contactName: newSup.contactName.trim(),
+      phone: newSup.phone.trim(),
+      email: newSup.email.trim(),
+      city: newSup.city.trim(),
+      country: newSup.country.trim(),
+      specialty: newSup.specialty.trim(),
+      notes: newSup.notes.trim(),
+    });
+    setEditingSupplierId(null);
+    setNewSup(emptySupplierForm());
     setSupModal(false);
   };
 
@@ -438,7 +467,7 @@ export function SuppliersView({
           </button>
           <button
             type="button"
-            onClick={() => setSupModal(true)}
+            onClick={openNewSupplierModal}
             className="rounded-md border border-line bg-surface px-3.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted whitespace-nowrap shrink-0"
           >
             Nouveau fournisseur
@@ -502,9 +531,20 @@ export function SuppliersView({
                         {sup.leadTimeDays > 0 ? ` · Délai moyen ${sup.leadTimeDays} j` : ''}
                       </p>
                     </div>
-                    <span className="font-mono text-xs text-ink-muted tabular-nums shrink-0">
-                      {refsCount} réf.
-                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-xs text-ink-muted tabular-nums">
+                        {refsCount} réf.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openEditSupplierModal(sup)}
+                        className="inline-flex items-center gap-1 rounded-md border border-line bg-canvas px-2 py-1 text-[11px] font-medium text-ink hover:bg-surface-muted"
+                        title="Modifier ce fournisseur"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        Modifier
+                      </button>
+                    </div>
                   </div>
                   <div className="mt-3 space-y-1.5 text-xs">
                     {sup.specialty && <div className="text-ink">{sup.specialty}</div>}
@@ -535,7 +575,8 @@ export function SuppliersView({
                     <th className="px-3 py-3 font-medium">Contact</th>
                     <th className="px-3 py-3 font-medium">Ville · Pays</th>
                     <th className="px-3 py-3 text-right font-medium">Délai</th>
-                    <th className="px-5 py-3 text-right font-medium">Volume</th>
+                    <th className="px-3 py-3 text-right font-medium">Volume</th>
+                    <th className="px-5 py-3 text-right font-medium">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
@@ -559,8 +600,18 @@ export function SuppliersView({
                         <td className="px-3 py-3 text-right font-mono text-ink-muted tabular-nums">
                           {sup.leadTimeDays > 0 ? `${sup.leadTimeDays} j` : '—'}
                         </td>
-                        <td className="px-5 py-3 text-right font-mono font-semibold text-ink tabular-nums">
+                        <td className="px-3 py-3 text-right font-mono font-semibold text-ink tabular-nums">
                           {formatDZD(totalOrdered)}
+                        </td>
+                        <td className="px-5 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openEditSupplierModal(sup)}
+                            className="inline-flex items-center gap-1 rounded-md border border-line bg-canvas px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-muted"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            Modifier
+                          </button>
                         </td>
                       </tr>
                     );
@@ -695,14 +746,17 @@ export function SuppliersView({
         </div>
       )}
 
-      {/* New Supplier Modal */}
+      {/* Create / Edit Supplier Modal */}
       <Modal
         open={supModal}
-        onClose={() => setSupModal(false)}
-        title="Ajouter un fournisseur"
+        onClose={() => {
+          setSupModal(false);
+          setEditingSupplierId(null);
+        }}
+        title={editingSupplierId ? 'Modifier le fournisseur' : 'Ajouter un fournisseur'}
         maxWidthClass="max-w-lg"
       >
-        <form onSubmit={handleCreateSupplier} className="space-y-3.5">
+        <form onSubmit={handleSubmitSupplier} className="space-y-3.5">
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-medium text-ink">
@@ -793,11 +847,24 @@ export function SuppliersView({
                 Optionnel — utile uniquement si le fournisseur livre après commande.
               </p>
             </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-ink">Notes</label>
+              <textarea
+                rows={2}
+                value={newSup.notes}
+                onChange={(e) => setNewSup({ ...newSup, notes: e.target.value })}
+                placeholder="Ex. Adresse, conditions de règlement, horaires…"
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink placeholder:text-ink-subtle"
+              />
+            </div>
           </div>
           <div className="flex justify-end gap-2 border-t border-line pt-4">
             <button
               type="button"
-              onClick={() => setSupModal(false)}
+              onClick={() => {
+                setSupModal(false);
+                setEditingSupplierId(null);
+              }}
               className="rounded-md border border-line-strong px-4 py-2 text-xs font-medium text-ink hover:bg-surface-muted"
             >
               Annuler
@@ -806,7 +873,7 @@ export function SuppliersView({
               type="submit"
               className="rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover"
             >
-              Ajouter
+              {editingSupplierId ? 'Enregistrer' : 'Ajouter'}
             </button>
           </div>
         </form>
