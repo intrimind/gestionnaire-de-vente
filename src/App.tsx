@@ -225,6 +225,10 @@ export default function App() {
     }
   }, [role, activeNav]);
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [activeNav]);
+
   const notify = useCallback((message: string, tone: ToastMessage['tone'] = 'ok') => {
     const id = Date.now();
     setToast({ id, message, tone });
@@ -449,6 +453,7 @@ export default function App() {
   const navigate = (section: NavSection) => {
     setActiveNav(section);
     setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleRequestRole = (targetRole: UserRole) => {
