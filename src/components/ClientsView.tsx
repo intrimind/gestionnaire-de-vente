@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Eye, Plus, Search } from 'lucide-react';
 import type { Client, CustomerOrder, Sale } from '../types';
-import { formatDateShort, formatDZD, getOrderDueAlert, nextId } from '../utils/format';
+import { formatDateShort, formatDZD, formatPhone, getOrderDueAlert, nextId } from '../utils/format';
 import { Modal } from './Modal';
 import { ViewModeToggle, type ViewMode } from './ViewModeToggle';
 
@@ -33,12 +33,15 @@ export function ClientsView({ clients, sales, orders, onSaveClient }: ClientsVie
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const qDigits = q.replace(/\D/g, '');
     return clients.filter((c) => {
       const segOk = segment === 'tous' || c.type === segment;
+      const phoneDigits = c.phone.replace(/\D/g, '');
       const qOk =
         !q ||
         c.name.toLowerCase().includes(q) ||
         c.phone.toLowerCase().includes(q) ||
+        (qDigits.length >= 2 && phoneDigits.includes(qDigits)) ||
         c.wilaya.toLowerCase().includes(q) ||
         (c.company ?? '').toLowerCase().includes(q);
       return segOk && qOk;
@@ -162,7 +165,7 @@ export function ClientsView({ clients, sales, orders, onSaveClient }: ClientsVie
                       </td>
                       <td className="px-3 py-3">
                         <div className="font-mono text-[11px] text-ink tabular-nums">
-                          {client.phone}
+                          {formatPhone(client.phone) || '—'}
                         </div>
                         <div className="text-[11px] text-ink-subtle">{client.email || '—'}</div>
                       </td>
@@ -227,7 +230,9 @@ export function ClientsView({ clients, sales, orders, onSaveClient }: ClientsVie
                     )}
                   </div>
                   <div className="mt-3 space-y-1 text-xs text-ink-muted">
-                    <div className="font-mono text-ink">{client.phone}</div>
+                    <div className="font-mono text-ink tabular-nums">
+                      {formatPhone(client.phone) || '—'}
+                    </div>
                     <div className="truncate">{client.email || '—'}</div>
                   </div>
                 </div>
@@ -290,8 +295,8 @@ export function ClientsView({ clients, sales, orders, onSaveClient }: ClientsVie
             <div className="grid grid-cols-1 gap-4 rounded-md border border-line bg-canvas p-4 sm:grid-cols-2">
               <div>
                 <div className="text-ink-subtle">Téléphone</div>
-                <div className="mt-0.5 font-mono font-medium text-ink">
-                  {selectedClient.phone}
+                <div className="mt-0.5 font-mono font-medium text-ink tabular-nums">
+                  {formatPhone(selectedClient.phone) || '—'}
                 </div>
               </div>
               <div>
@@ -463,9 +468,10 @@ export function ClientsView({ clients, sales, orders, onSaveClient }: ClientsVie
                 <label className="mb-1 block text-xs font-medium text-ink">Téléphone</label>
                 <input
                   type="text"
-                  value={editing.phone}
-                  onChange={(e) => setEditing({ ...editing, phone: e.target.value })}
-                  placeholder="Ex. 0550 12 34 56"
+                  inputMode="tel"
+                  value={formatPhone(editing.phone)}
+                  onChange={(e) => setEditing({ ...editing, phone: formatPhone(e.target.value) })}
+                  placeholder="Ex. 05 50 12 34 56"
                   className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle"
                 />
               </div>

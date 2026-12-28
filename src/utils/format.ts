@@ -157,6 +157,17 @@ export function normalizeScannerBarcode(raw: string): string {
   return converted.length >= 6 ? converted : trimmed;
 }
 
+export function formatPhone(value: string): string {
+  const trimmed = (value || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('+')) {
+    return trimmed.replace(/\s+/g, ' ');
+  }
+  const digits = trimmed.replace(/\D/g, '');
+  if (!digits) return '';
+  return digits.replace(/(\d{2})(?=\d)/g, '$1 ');
+}
+
 const CATEGORY_SKU_CODES: Record<string, string> = {
   'Vases & Céramique': 'VAS',
   Luminaires: 'LUM',

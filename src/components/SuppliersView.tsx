@@ -21,6 +21,7 @@ import {
   computeMarginPercent,
   formatDateShort,
   formatDZD,
+  formatPhone,
   nextId,
   paymentMethodLabel,
   purchaseOrderStatusLabel,
@@ -550,7 +551,9 @@ export function SuppliersView({
                     {sup.specialty && <div className="text-ink">{sup.specialty}</div>}
                     <div className="text-ink-muted">
                       {sup.contactName ? `Contact : ${sup.contactName} · ` : ''}
-                      <span className="font-mono">{sup.phone || '—'}</span>
+                      <span className="font-mono tabular-nums">
+                        {formatPhone(sup.phone) || '—'}
+                      </span>
                     </div>
                     {sup.email && <div className="text-ink-subtle">{sup.email}</div>}
                     {sup.notes && <div className="pt-1 text-[11px] text-ink-subtle">{sup.notes}</div>}
@@ -592,7 +595,9 @@ export function SuppliersView({
                         </td>
                         <td className="px-3 py-3 text-ink-muted">
                           <div>{sup.contactName || '—'}</div>
-                          <div className="font-mono text-[11px] text-ink-subtle">{sup.phone}</div>
+                          <div className="font-mono text-[11px] text-ink-subtle tabular-nums">
+                            {formatPhone(sup.phone)}
+                          </div>
                         </td>
                         <td className="px-3 py-3 text-ink-muted">
                           {[sup.city, sup.country].filter(Boolean).join(', ') || '—'}
@@ -784,9 +789,10 @@ export function SuppliersView({
               <label className="mb-1 block text-xs font-medium text-ink">Téléphone</label>
               <input
                 type="text"
-                value={newSup.phone}
-                onChange={(e) => setNewSup({ ...newSup, phone: e.target.value })}
-                placeholder="Ex. 0550 12 34 56"
+                inputMode="tel"
+                value={formatPhone(newSup.phone)}
+                onChange={(e) => setNewSup({ ...newSup, phone: formatPhone(e.target.value) })}
+                placeholder="Ex. 05 50 12 34 56"
                 className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle"
               />
             </div>

@@ -23,6 +23,7 @@ import {
   formatDateShort,
   formatDateTime,
   formatDZD,
+  formatPhone,
   getOrderDueAlert,
   nextId,
   orderStatusLabel,
@@ -512,7 +513,7 @@ export function OrdersView({
                       <span className="font-semibold text-ink">{order.clientName}</span>
                       <span aria-hidden="true" className="text-line-strong">·</span>
                       <span className="font-mono text-ink-muted tabular-nums">
-                        {order.clientPhone}
+                        {formatPhone(order.clientPhone)}
                       </span>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-ink-muted">
@@ -866,7 +867,9 @@ export function OrdersView({
         open={Boolean(paymentOrder)}
         onClose={() => setPaymentOrderId(null)}
         title={paymentOrder ? `Versements — ${paymentOrder.reference}` : ''}
-        subtitle={paymentOrder ? `${paymentOrder.clientName} · ${paymentOrder.clientPhone}` : ''}
+        subtitle={
+          paymentOrder ? `${paymentOrder.clientName} · ${formatPhone(paymentOrder.clientPhone)}` : ''
+        }
         maxWidthClass="max-w-lg"
       >
         {paymentOrder && (() => {

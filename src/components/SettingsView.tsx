@@ -11,7 +11,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { LabelFormat, Product, Sale, StoreSettings } from '../types';
-import { hashPassword } from '../utils/format';
+import { formatPhone, hashPassword } from '../utils/format';
 import type { CloudSyncStatus } from '../lib/supabase';
 import { CloudSyncCard } from './CloudSyncCard';
 
@@ -210,9 +210,11 @@ export function SettingsView({
                 <label className="mb-1 block text-xs font-medium text-ink">Téléphone</label>
                 <input
                   type="text"
-                  value={draft.phone}
-                  onChange={(e) => setDraft({ ...draft, phone: e.target.value })}
-                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink"
+                  inputMode="tel"
+                  value={formatPhone(draft.phone)}
+                  onChange={(e) => setDraft({ ...draft, phone: formatPhone(e.target.value) })}
+                  placeholder="Ex. 05 50 12 34 56"
+                  className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle"
                 />
               </div>
               <div className="sm:col-span-2">

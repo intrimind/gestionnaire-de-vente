@@ -1,6 +1,6 @@
 import { Printer, X } from 'lucide-react';
 import type { SaleReturn, StoreSettings } from '../types';
-import { formatDateTime, formatDZD, paymentMethodLabel } from '../utils/format';
+import { formatDateTime, formatDZD, formatPhone, paymentMethodLabel } from '../utils/format';
 import { BarcodeSvg } from './BarcodeSvg';
 
 interface PrintReturnReceiptModalProps {
@@ -84,7 +84,7 @@ export function PrintReturnReceiptModal({
               <div className="mt-2 text-[10px] text-[#333333]">
                 {settings.address}, {settings.wilaya}
               </div>
-              <div className="text-[10px] text-[#333333]">Tél : {settings.phone}</div>
+              <div className="text-[10px] text-[#333333]">Tél : {formatPhone(settings.phone)}</div>
             </div>
 
             <div className="my-3 border-t border-dashed border-[#888888]" />
