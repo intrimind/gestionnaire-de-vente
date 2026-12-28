@@ -1,5 +1,14 @@
-import { useMemo, useState } from 'react';
-import { Check, Plus, ScanBarcode, Tag, Trash2 } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  Copy,
+  FileSpreadsheet,
+  Plus,
+  ScanBarcode,
+  Tag,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import type {
   PaymentMethod,
   Product,
@@ -16,6 +25,7 @@ import {
   purchaseOrderStatusLabel,
   purchaseOrderStatusTone,
 } from '../utils/format';
+import { parseSupplierInvoiceCsv } from '../utils/csvImport';
 import { Modal } from './Modal';
 import { ViewModeToggle, type ViewMode } from './ViewModeToggle';
 
@@ -58,6 +68,9 @@ function createEmptyLine(): DraftBlLine {
     salePrice: 0,
   };
 }
+
+const AI_INVOICE_PROMPT =
+  'Extrais tous les articles de cette facture en CSV (séparateur ,) avec les colonnes exactement : REF,CODE,DESIGNATION,QUANTITE,UNITE,PRIX_U,MONTANT_HT. Utilise la quantité corrigée si elle est écrite à la main.';
 
 function poPaymentLabel(method?: PaymentMethod | 'credit'): string {
   if (!method) return '—';
@@ -106,13 +119,21 @@ export function SuppliersView({
   const [blLines, setBlLines] = useState<DraftBlLine[]>([createEmptyLine()]);
   const [quickScan, setQuickScan] = useState('');
   const [quickPickId, setQuickPickId] = useState('');
+  const [showCsvPanel, setShowCsvPanel] = useState(false);
+  const [csvText, setCsvText] = useState('');
+  const [csvFeedback, setCsvFeedback] = useState<{ text: string; tone: 'ok' | 'danger' } | null>(
+    null
+  );
+  const [promptCopied, setPromptCopied] = useState(false);
+  const [bulkMargin, setBulkMargin] = useState('');
+  const csvFileRef = useRef<HTMLInputElement>(null);
 
   const allCategories = useMemo(
     () => Array.from(new Set([...productCategories, ...products.map((p) => p.category)])),
     [productCategories, products]
   );
 
-  const openBlModal = () => {
+  const openBlModal = (openImport = false) => {
     setBlSupplierId('');
     setAddingSupInline(false);
     setInlineSupName('');
@@ -126,6 +147,11 @@ export function SuppliersView({
     setBlLines([createEmptyLine()]);
     setQuickScan('');
     setQuickPickId('');
+    setShowCsvPanel(openImport);
+    setCsvText('');
+    setCsvFeedback(null);
+    setPromptCopied(false);
+    setBulkMargin('');
     setPoModal(true);
   };
 
@@ -257,6 +283,92 @@ export function SuppliersView({
     });
   };
 
+  const applyCsvText = (raw: string) => {
+    const result = parseSupplierInvoiceCsv(raw);
+    if (result.error) {
+      setCsvFeedback({ text: result.error, tone: 'danger' });
+      return;
+    }
+
+    let matchedCount = 0;
+    const importedLines: DraftBlLine[] = result.lines.map((row) => {
+      const codeLower = row.barcode.toLowerCase();
+      const skuLower = row.sku.toLowerCase();
+      const match = products.find(
+        (p) =>
+          (codeLower && p.barcode.toLowerCase() === codeLower) ||
+          (skuLower && p.sku.toLowerCase() === skuLower)
+      );
+      if (match) matchedCount += 1;
+      const unitCandidate = UNIT_OPTIONS.includes(row.unit)
+        ? row.unit
+        : match && UNIT_OPTIONS.includes(match.unit)
+          ? match.unit
+          : 'PCS';
+      return {
+        localId: nextId('bl'),
+        productId: match?.id,
+        sku: row.sku || match?.sku || '',
+        barcode: row.barcode || match?.barcode || '',
+        name: row.name || match?.name || '',
+        category: row.category || match?.category || '',
+        unit: unitCandidate,
+        qty: row.qty,
+        unitCost: row.unitCost > 0 ? row.unitCost : match?.purchasePrice ?? 0,
+        salePrice: row.salePrice > 0 ? row.salePrice : match?.salePrice ?? 0,
+      };
+    });
+
+    setBlLines((prev) => {
+      const isUntouched =
+        prev.length === 1 && !prev[0].name && !prev[0].sku && !prev[0].barcode;
+      return isUntouched ? importedLines : [...prev, ...importedLines];
+    });
+    const newCount = importedLines.length - matchedCount;
+    const extraSkipped = result.skipped > 0 ? ` · ${result.skipped} ligne(s) ignorée(s)` : '';
+    setCsvFeedback({
+      text: `${importedLines.length} article${importedLines.length > 1 ? 's' : ''} importé${importedLines.length > 1 ? 's' : ''} (${matchedCount} existant${matchedCount > 1 ? 's' : ''}, ${newCount} nouveau${newCount > 1 ? 'x' : ''})${extraSkipped}. Vérifiez puis saisissez les prix de vente.`,
+      tone: 'ok',
+    });
+    setCsvText('');
+  };
+
+  const handleCsvFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      applyCsvText(String(reader.result ?? ''));
+    };
+    reader.onerror = () => {
+      setCsvFeedback({ text: 'Impossible de lire ce fichier.', tone: 'danger' });
+    };
+    reader.readAsText(file, 'utf-8');
+  };
+
+  const handleCopyPrompt = () => {
+    if (navigator.clipboard) {
+      void navigator.clipboard.writeText(AI_INVOICE_PROMPT).then(() => {
+        setPromptCopied(true);
+        window.setTimeout(() => setPromptCopied(false), 2000);
+      });
+    }
+  };
+
+  const handleApplyBulkMargin = () => {
+    const pct = Number(bulkMargin.replace(',', '.'));
+    if (!Number.isFinite(pct) || pct <= 0) return;
+    setBlLines((prev) =>
+      prev.map((line) => {
+        if (line.unitCost <= 0 || line.salePrice > 0) return line;
+        const computed = Math.round((line.unitCost * (1 + pct / 100)) / 10) * 10;
+        return { ...line, salePrice: computed };
+      })
+    );
+    setBulkMargin('');
+  };
+
   const validLines = blLines.filter((l) => l.name.trim().length > 0 && l.qty > 0);
   const blTotalCost = validLines.reduce((a, l) => a + l.qty * l.unitCost, 0);
   const blTotalSale = validLines.reduce((a, l) => a + l.qty * l.salePrice, 0);
@@ -315,7 +427,15 @@ export function SuppliersView({
             {purchaseOrders.filter((p) => p.status !== 'recu').length} en attente de mise en stock
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openBlModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted whitespace-nowrap shrink-0"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-accent-text" />
+            Importer CSV
+          </button>
           <button
             type="button"
             onClick={() => setSupModal(true)}
@@ -325,7 +445,7 @@ export function SuppliersView({
           </button>
           <button
             type="button"
-            onClick={openBlModal}
+            onClick={() => openBlModal(false)}
             className="inline-flex items-center gap-1.5 rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -457,7 +577,7 @@ export function SuppliersView({
               <p className="text-sm font-medium text-ink">Aucun bon d’achat saisi</p>
               <button
                 type="button"
-                onClick={openBlModal}
+                onClick={() => openBlModal(false)}
                 className="mt-3 rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover"
               >
                 Saisir un premier bon (BL)
@@ -851,6 +971,21 @@ export function SuppliersView({
             </select>
             <button
               type="button"
+              onClick={() => {
+                setShowCsvPanel((v) => !v);
+                setCsvFeedback(null);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium whitespace-nowrap ${
+                showCsvPanel
+                  ? 'border-accent bg-accent-soft text-accent-text'
+                  : 'border-line-strong bg-surface text-ink hover:bg-surface-muted'
+              }`}
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              Importer CSV / coller
+            </button>
+            <button
+              type="button"
               onClick={() => setBlLines((prev) => [...prev, createEmptyLine()])}
               className="inline-flex items-center gap-1 rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted whitespace-nowrap"
             >
@@ -858,6 +993,107 @@ export function SuppliersView({
               Nouvelle ligne
             </button>
           </div>
+
+          {showCsvPanel && (
+            <div className="space-y-3 rounded-md border border-accent/40 bg-canvas p-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-ink">
+                    Importer une facture convertie en CSV (hors ligne)
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-ink-muted">
+                    Compatible séparateur virgule (,), point-virgule (;) ou copier-coller depuis
+                    Excel (colonnes : REF, CODE, DESIGNATION, QUANTITE, UNITE, PRIX_U).
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyPrompt}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-[11px] font-medium text-ink hover:bg-surface-muted"
+                  >
+                    {promptCopied ? (
+                      <>
+                        <Check className="h-3 w-3 text-ok" />
+                        Modèle copié
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        Copier le prompt
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => csvFileRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-[11px] font-medium text-white hover:bg-accent-hover"
+                  >
+                    <Upload className="h-3 w-3" />
+                    Choisir un fichier .csv
+                  </button>
+                  <input
+                    ref={csvFileRef}
+                    type="file"
+                    accept=".csv,.txt,.tsv,text/csv,text/plain"
+                    onChange={handleCsvFileChange}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+
+              <textarea
+                rows={4}
+                value={csvText}
+                onChange={(e) => setCsvText(e.target.value)}
+                placeholder={'REF,CODE,DESIGNATION,QUANTITE,UNITE,PRIX_U\nE1010006,692001001454,VASE D3,3,PCS,2500'}
+                className="w-full rounded-md border border-line bg-surface p-2.5 font-mono text-[11px] text-ink placeholder:text-ink-subtle"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] text-ink-muted">
+                    Marge auto sur les prix de vente vides (%) :
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={bulkMargin}
+                    onChange={(e) => setBulkMargin(e.target.value)}
+                    placeholder="Ex. 30"
+                    className="w-20 rounded border border-line bg-surface px-2 py-1 text-right font-mono text-[11px] text-ink placeholder:font-sans placeholder:text-ink-subtle tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleApplyBulkMargin}
+                    disabled={!bulkMargin}
+                    className="rounded-md border border-line-strong bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-muted disabled:opacity-45"
+                  >
+                    Appliquer
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => applyCsvText(csvText)}
+                  disabled={!csvText.trim()}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-45"
+                >
+                  Importer le texte collé
+                </button>
+              </div>
+
+              {csvFeedback && (
+                <p
+                  className={`text-[11px] font-medium ${
+                    csvFeedback.tone === 'ok' ? 'text-ok' : 'text-danger'
+                  }`}
+                >
+                  {csvFeedback.text}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Paper BL table */}
           <div className="overflow-x-auto rounded-md border border-line bg-surface">
