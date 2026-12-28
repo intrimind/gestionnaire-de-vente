@@ -275,10 +275,11 @@ export function PosView({
 
   const handleCommitSale = () => {
     if (cart.length === 0) return;
+    const year = new Date().getFullYear();
     const seq = String(419 + salesCount).padStart(4, '0');
     const sale: Sale = {
       id: nextId('sale'),
-      receiptNumber: `TK-2026-${seq}`,
+      receiptNumber: `TK-${year}-${seq}`,
       date: new Date().toISOString(),
       clientId: selectedClient?.id,
       clientName: selectedClient ? selectedClient.name : 'Client de passage',

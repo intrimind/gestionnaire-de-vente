@@ -531,9 +531,17 @@ export default function App() {
   const handleCancelSale = (saleId: string) => {
     const target = state.sales.find((s) => s.id === saleId);
     if (!target) return;
+    if ((state.returns ?? []).some((r) => r.saleId === saleId)) {
+      notify(
+        `Impossible d’annuler ${target.receiptNumber} : un retour est déjà enregistré sur ce ticket.`,
+        'warn'
+      );
+      return;
+    }
     setState((prev) => {
       const sale = prev.sales.find((s) => s.id === saleId);
       if (!sale) return prev;
+      if ((prev.returns ?? []).some((r) => r.saleId === saleId)) return prev;
       const isOrderPayment = Boolean(sale.note?.startsWith('Versement '));
       const updatedProducts = isOrderPayment
         ? prev.products
@@ -710,10 +718,11 @@ export default function App() {
         target.total,
         nextPayments.reduce((a, p) => a + p.amount, 0)
       );
+      const year = new Date().getFullYear();
       const seq = String(419 + prev.sales.length).padStart(4, '0');
       const sale: Sale = {
         id: nextId('sale'),
-        receiptNumber: `TK-2026-${seq}`,
+        receiptNumber: `TK-${year}-${seq}`,
         date: payment.date,
         clientId: target.clientId,
         clientName: target.clientName,

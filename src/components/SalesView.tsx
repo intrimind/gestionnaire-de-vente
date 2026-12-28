@@ -281,10 +281,11 @@ export function SalesView({
   const handleSubmitReturn = (e: React.FormEvent) => {
     e.preventDefault();
     if (!returnSourceSale || draftReturnItems.length === 0) return;
+    const year = new Date().getFullYear();
     const seq = String(returns.length + 1).padStart(3, '0');
     const saleReturn: SaleReturn = {
       id: nextId('ret'),
-      returnNumber: `RET-2026-${seq}`,
+      returnNumber: `RET-${year}-${seq}`,
       saleId: returnSourceSale.id,
       receiptNumber: returnSourceSale.receiptNumber,
       date: new Date().toISOString(),
@@ -725,6 +726,7 @@ export function SalesView({
         footer={
           selectedSale && (() => {
             const isOrderPayment = Boolean(selectedSale.note?.startsWith('Versement '));
+            const saleReturnsList = returnsBySale.get(selectedSale.id) ?? [];
             const hasReturnable = selectedSale.items.some(
               (item) => item.qty > getReturnedQtyForItem(selectedSale.id, item.productId)
             );
@@ -741,7 +743,7 @@ export function SalesView({
                       Retour / Échange
                     </button>
                   )}
-                  {role === 'gerant' && !confirmCancel && (
+                  {role === 'gerant' && !confirmCancel && saleReturnsList.length === 0 && (
                     <button
                       type="button"
                       onClick={() => setConfirmCancel(true)}
@@ -908,6 +910,13 @@ export function SalesView({
                     ))}
                   </div>
                 </div>
+              )}
+
+              {role === 'gerant' && saleReturnsList.length > 0 && (
+                <p className="text-[11px] text-ink-subtle">
+                  Ce ticket comporte déjà un retour : l’annulation directe est désactivée pour
+                  préserver l’exactitude du stock et des remboursements.
+                </p>
               )}
 
               {role === 'vendeur' && !selectedSale.note?.startsWith('Versement ') && (

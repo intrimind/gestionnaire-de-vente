@@ -274,9 +274,10 @@ export function OrdersView({
             },
           ]
         : [];
+    const year = new Date().getFullYear();
     const order: CustomerOrder = {
       id: nextId('ord'),
-      reference: `${prefix}-2026-${num}`,
+      reference: `${prefix}-${year}-${num}`,
       kind: newKind,
       date: nowIso,
       dueDate,
