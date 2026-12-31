@@ -30,6 +30,7 @@ import {
   orderStatusTone,
   paymentMethodLabel,
 } from '../utils/format';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { Modal } from './Modal';
 import { ViewModeToggle, type ViewMode } from './ViewModeToggle';
 import type { PaymentReceiptPayload } from './PrintPaymentReceiptModal';
@@ -43,6 +44,7 @@ interface OrdersViewProps {
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
   onAddOrderPayment: (orderId: string, payment: OrderPayment, markDelivered: boolean) => void;
   onConvertQuoteToOrder: (orderId: string) => void;
+  onDeleteOrder: (orderId: string) => void;
   onPrintPaymentReceipt: (payload: PaymentReceiptPayload) => void;
 }
 
@@ -80,12 +82,14 @@ export function OrdersView({
   onUpdateOrderStatus,
   onAddOrderPayment,
   onConvertQuoteToOrder,
+  onDeleteOrder,
   onPrintPaymentReceipt,
 }: OrdersViewProps) {
   const [tab, setTab] = useState<'commande' | 'devis'>('commande');
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [search, setSearch] = useState('');
   const [onlyUrgent, setOnlyUrgent] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<CustomerOrder | null>(null);
 
   // Create / Edit Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -551,6 +555,21 @@ export function OrdersView({
                       <Pencil className="h-3 w-3" />
                       Modifier
                     </button>
+                    {(order.kind === 'devis' || order.depositPaid === 0) && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(order)}
+                        title={
+                          order.kind === 'devis'
+                            ? 'Supprimer ce devis'
+                            : 'Supprimer cette commande sans versement'
+                        }
+                        aria-label={`Supprimer ${order.reference}`}
+                        className="inline-flex items-center rounded-md border border-danger/30 bg-canvas p-1.5 text-danger hover:bg-danger-soft"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                     {tab === 'commande' ? (
                       <select
                         value={order.status}
@@ -1222,6 +1241,19 @@ export function OrdersView({
           );
         })()}
       </Modal>
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        title={deleteTarget?.kind === 'devis' ? 'Supprimer le devis' : 'Supprimer la commande'}
+        itemLabel={deleteTarget ? `${deleteTarget.reference} — ${deleteTarget.clientName}` : ''}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) {
+            onDeleteOrder(deleteTarget.id);
+            setDeleteTarget(null);
+          }
+        }}
+      />
     </div>
   );
 }

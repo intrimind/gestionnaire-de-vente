@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Eye, Plus, Search } from 'lucide-react';
-import type { Client, CustomerOrder, Sale } from '../types';
+import { Eye, Plus, Search, Trash2 } from 'lucide-react';
+import type { Client, CustomerOrder, Sale, UserRole } from '../types';
 import { formatDateShort, formatDZD, formatPhone, getOrderDueAlert, nextId } from '../utils/format';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { Modal } from './Modal';
 import { ViewModeToggle, type ViewMode } from './ViewModeToggle';
 
@@ -9,16 +10,26 @@ interface ClientsViewProps {
   clients: Client[];
   sales: Sale[];
   orders: CustomerOrder[];
+  role: UserRole;
   onSaveClient: (client: Client, isNew: boolean) => void;
+  onDeleteClient: (clientId: string) => void;
 }
 
-export function ClientsView({ clients, sales, orders, onSaveClient }: ClientsViewProps) {
+export function ClientsView({
+  clients,
+  sales,
+  orders,
+  role,
+  onSaveClient,
+  onDeleteClient,
+}: ClientsViewProps) {
   const [segment, setSegment] = useState<'tous' | 'particulier' | 'professionnel'>('tous');
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Client | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
 
   const clientMetrics = useMemo(() => {
     const map = new Map<string, { spent: number; count: number; lastDate: string }>();
@@ -268,6 +279,20 @@ export function ClientsView({ clients, sales, orders, onSaveClient }: ClientsVie
         footer={
           selectedClient && (
             <>
+              {role === 'gerant' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedClient;
+                    setSelectedClient(null);
+                    setDeleteTarget(target);
+                  }}
+                  className="mr-auto inline-flex items-center gap-1.5 rounded-md border border-danger/35 px-3 py-2 text-xs font-medium text-danger hover:bg-danger-soft"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Supprimer
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -515,27 +540,69 @@ export function ClientsView({ clients, sales, orders, onSaveClient }: ClientsVie
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2 border-t border-line pt-4">
-              <button
-                type="button"
-                onClick={() => {
-                  setEditing(null);
-                  setIsCreating(false);
-                }}
-                className="rounded-md border border-line-strong px-4 py-2 text-xs font-medium text-ink hover:bg-surface-muted"
-              >
-                Annuler
-              </button>
-              <button
-                type="submit"
-                className="rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover"
-              >
-                Enregistrer
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+              <div>
+                {!isCreating && role === 'gerant' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = editing;
+                      setEditing(null);
+                      setIsCreating(false);
+                      setDeleteTarget(target);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-danger/35 px-3 py-2 text-xs font-medium text-danger hover:bg-danger-soft"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Supprimer
+                  </button>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(null);
+                    setIsCreating(false);
+                  }}
+                  className="rounded-md border border-line-strong px-4 py-2 text-xs font-medium text-ink hover:bg-surface-muted"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover"
+                >
+                  Enregistrer
+                </button>
+              </div>
             </div>
           </form>
         )}
       </Modal>
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        title="Supprimer la fiche client"
+        itemLabel={deleteTarget?.name ?? ''}
+        warning={(() => {
+          if (!deleteTarget) return undefined;
+          const sCount = sales.filter((s) => s.clientId === deleteTarget.id).length;
+          const oCount = orders.filter((o) => o.clientId === deleteTarget.id).length;
+          const parts: string[] = [];
+          if (sCount > 0) parts.push(`${sCount} vente(s)`);
+          if (oCount > 0) parts.push(`${oCount} commande(s)/devis`);
+          if (parts.length === 0) return undefined;
+          return `Ce client est lié à ${parts.join(' et ')}. Les anciens tickets et commandes conserveront son nom et son téléphone.`;
+        })()}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) {
+            onDeleteClient(deleteTarget.id);
+            setDeleteTarget(null);
+          }
+        }}
+      />
     </div>
   );
 }

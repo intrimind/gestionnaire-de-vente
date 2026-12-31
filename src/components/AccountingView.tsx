@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, Plus } from 'lucide-react';
+import { Download, Plus, Trash2 } from 'lucide-react';
 import type { Expense, PaymentMethod, Product, Sale, StoreSettings } from '../types';
 import {
   exportToCsv,
@@ -8,6 +8,7 @@ import {
   nextId,
   paymentMethodLabel,
 } from '../utils/format';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { Modal } from './Modal';
 
 interface AccountingViewProps {
@@ -17,6 +18,7 @@ interface AccountingViewProps {
   products: Product[];
   settings: StoreSettings;
   onAddExpense: (expense: Expense) => void;
+  onDeleteExpense: (expenseId: string) => void;
   onAddExpenseCategory: (name: string) => void;
 }
 
@@ -27,10 +29,12 @@ export function AccountingView({
   products,
   settings,
   onAddExpense,
+  onDeleteExpense,
   onAddExpenseCategory,
 }: AccountingViewProps) {
   const [tab, setTab] = useState<'journal' | 'depenses' | 'z_caisse'>('journal');
   const [expenseModal, setExpenseModal] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Expense | null>(null);
   const [countedCash, setCountedCash] = useState<string>('');
   const [addingCat, setAddingCat] = useState(false);
   const [newCatName, setNewCatName] = useState('');
@@ -294,7 +298,8 @@ export function AccountingView({
                   <th className="px-3 py-3 font-medium">Charge / Dépense</th>
                   <th className="px-3 py-3 font-medium">Catégorie</th>
                   <th className="px-3 py-3 font-medium">Paiement</th>
-                  <th className="px-5 py-3 text-right font-medium">Montant</th>
+                  <th className="px-3 py-3 text-right font-medium">Montant</th>
+                  <th className="px-5 py-3 text-right font-medium">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -308,8 +313,19 @@ export function AccountingView({
                     <td className="px-3 py-2 text-ink-muted">
                       {paymentMethodLabel(exp.paymentMethod)}
                     </td>
-                    <td className="px-5 py-2 text-right font-mono font-semibold text-danger tabular-nums">
+                    <td className="px-3 py-2 text-right font-mono font-semibold text-danger tabular-nums">
                       − {formatDZD(exp.amount)}
+                    </td>
+                    <td className="px-5 py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(exp)}
+                        title="Supprimer cette dépense"
+                        aria-label={`Supprimer la dépense ${exp.label}`}
+                        className="rounded p-1.5 text-ink-muted hover:bg-danger-soft hover:text-danger"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -550,6 +566,21 @@ export function AccountingView({
           </div>
         </form>
       </Modal>
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        title="Supprimer la dépense"
+        itemLabel={
+          deleteTarget ? `${deleteTarget.label} (${formatDZD(deleteTarget.amount)})` : ''
+        }
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) {
+            onDeleteExpense(deleteTarget.id);
+            setDeleteTarget(null);
+          }
+        }}
+      />
     </div>
   );
 }

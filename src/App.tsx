@@ -668,6 +668,27 @@ export default function App() {
     );
   };
 
+  const handleDeleteProduct = (productId: string) => {
+    const target = state.products.find((p) => p.id === productId);
+    if (!target) return;
+    setState((prev) => ({
+      ...prev,
+      products: prev.products.filter((p) => p.id !== productId),
+    }));
+    notify(`Article « ${target.name} » supprimé.`, 'warn');
+  };
+
+  const getProductUsage = (productId: string) => ({
+    sales: state.sales.filter((s) => s.items.some((i) => i.productId === productId)).length,
+    returns: (state.returns ?? []).filter((r) =>
+      r.items.some((i) => i.productId === productId)
+    ).length,
+    orders: state.orders.filter((o) => o.items.some((i) => i.productId === productId)).length,
+    purchaseOrders: state.purchaseOrders.filter((po) =>
+      po.items.some((i) => i.productId === productId)
+    ).length,
+  });
+
   const handleAdjustStock = (
     productId: string,
     type: StockMovement['type'],
@@ -802,6 +823,28 @@ export default function App() {
     notify('Devis converti en commande client.', 'ok');
   };
 
+  const handleDeleteOrder = (orderId: string) => {
+    const target = state.orders.find((o) => o.id === orderId);
+    if (!target) return;
+    if (target.kind === 'commande' && target.depositPaid > 0) {
+      notify(
+        'Impossible de supprimer une commande ayant déjà des versements enregistrés. Utilisez le statut « Annulé ».',
+        'danger'
+      );
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      orders: prev.orders.filter((o) => o.id !== orderId),
+    }));
+    notify(
+      target.kind === 'devis'
+        ? `Devis ${target.reference} supprimé.`
+        : `Commande ${target.reference} supprimée.`,
+      'warn'
+    );
+  };
+
   const handleSaveClient = (client: Client, isNew: boolean) => {
     setState((prev) => ({
       ...prev,
@@ -810,6 +853,16 @@ export default function App() {
         : prev.clients.map((c) => (c.id === client.id ? client : c)),
     }));
     notify(isNew ? `Client « ${client.name} » ajouté.` : `Fiche client mise à jour.`, 'ok');
+  };
+
+  const handleDeleteClient = (clientId: string) => {
+    const target = state.clients.find((c) => c.id === clientId);
+    if (!target) return;
+    setState((prev) => ({
+      ...prev,
+      clients: prev.clients.filter((c) => c.id !== clientId),
+    }));
+    notify(`Client « ${target.name} » supprimé.`, 'warn');
   };
 
   const handleSaveSupplier = (supplier: Supplier) => {
@@ -831,6 +884,19 @@ export default function App() {
         : `Fiche fournisseur « ${supplier.name} » mise à jour.`,
       'ok'
     );
+  };
+
+  const handleDeleteSupplier = (supplierId: string) => {
+    const target = state.suppliers.find((s) => s.id === supplierId);
+    if (!target) return;
+    setState((prev) => ({
+      ...prev,
+      suppliers: prev.suppliers.filter((s) => s.id !== supplierId),
+      products: prev.products.map((p) =>
+        p.supplierId === supplierId ? { ...p, supplierId: '' } : p
+      ),
+    }));
+    notify(`Fournisseur « ${target.name} » supprimé.`, 'warn');
   };
 
   const applyPurchaseOrderToInventory = (
@@ -1026,12 +1092,39 @@ export default function App() {
     notify('Marchandise entrée en stock et mouvements mis à jour.', 'ok');
   };
 
+  const handleDeletePurchaseOrder = (poId: string) => {
+    const target = state.purchaseOrders.find((p) => p.id === poId);
+    if (!target) return;
+    if (target.status === 'recu') {
+      notify(
+        'Impossible de supprimer un bon déjà entré en stock afin de préserver la cohérence de l’inventaire.',
+        'danger'
+      );
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      purchaseOrders: prev.purchaseOrders.filter((p) => p.id !== poId),
+    }));
+    notify(`Bon d’achat ${target.reference} supprimé.`, 'warn');
+  };
+
   const handleAddExpense = (expense: Expense) => {
     setState((prev) => ({
       ...prev,
       expenses: [expense, ...prev.expenses],
     }));
     notify(`Dépense de ${formatDZD(expense.amount)} enregistrée.`, 'ok');
+  };
+
+  const handleDeleteExpense = (expenseId: string) => {
+    const target = state.expenses.find((e) => e.id === expenseId);
+    if (!target) return;
+    setState((prev) => ({
+      ...prev,
+      expenses: prev.expenses.filter((e) => e.id !== expenseId),
+    }));
+    notify(`Dépense « ${target.label} » supprimée.`, 'warn');
   };
 
   const handleAddProductCategory = (name: string) => {
@@ -1400,6 +1493,8 @@ export default function App() {
               role={role}
               barcodePrefix={state.settings.barcodePrefix}
               onSaveProduct={handleSaveProduct}
+              onDeleteProduct={handleDeleteProduct}
+              getProductUsage={getProductUsage}
               onAddProductCategory={handleAddProductCategory}
               onAdjustStock={handleAdjustStock}
               onOpenLabel={setLabelProduct}
@@ -1415,6 +1510,7 @@ export default function App() {
               onUpdateOrderStatus={handleUpdateOrderStatus}
               onAddOrderPayment={handleAddOrderPayment}
               onConvertQuoteToOrder={handleConvertQuoteToOrder}
+              onDeleteOrder={handleDeleteOrder}
               onPrintPaymentReceipt={setPaymentReceipt}
             />
           )}
@@ -1423,7 +1519,9 @@ export default function App() {
               clients={state.clients}
               sales={state.sales}
               orders={state.orders}
+              role={role}
               onSaveClient={handleSaveClient}
+              onDeleteClient={handleDeleteClient}
             />
           )}
           {activeNav === 'suppliers' && role === 'gerant' && (
@@ -1433,8 +1531,10 @@ export default function App() {
               products={state.products}
               productCategories={state.productCategories}
               onSaveSupplier={handleSaveSupplier}
+              onDeleteSupplier={handleDeleteSupplier}
               onSavePurchaseOrder={handleSavePurchaseOrder}
               onReceivePurchaseOrder={handleReceivePurchaseOrder}
+              onDeletePurchaseOrder={handleDeletePurchaseOrder}
               onOpenLabel={setLabelProduct}
             />
           )}
@@ -1446,6 +1546,7 @@ export default function App() {
               products={state.products}
               settings={state.settings}
               onAddExpense={handleAddExpense}
+              onDeleteExpense={handleDeleteExpense}
               onAddExpenseCategory={handleAddExpenseCategory}
             />
           )}

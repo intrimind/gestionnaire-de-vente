@@ -9,6 +9,7 @@ import {
   ScanBarcode,
   Search,
   Tag,
+  Trash2,
 } from 'lucide-react';
 import type { Product, StockMovement, Supplier, UserRole } from '../types';
 import {
@@ -22,6 +23,7 @@ import {
   nextId,
   normalizeScannerBarcode,
 } from '../utils/format';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { Modal } from './Modal';
 import { ViewModeToggle, type ViewMode } from './ViewModeToggle';
 
@@ -33,6 +35,13 @@ interface StockViewProps {
   role: UserRole;
   barcodePrefix: string;
   onSaveProduct: (product: Product, isNew: boolean) => void;
+  onDeleteProduct: (productId: string) => void;
+  getProductUsage: (productId: string) => {
+    sales: number;
+    returns: number;
+    orders: number;
+    purchaseOrders: number;
+  };
   onAddProductCategory: (name: string) => void;
   onAdjustStock: (
     productId: string,
@@ -53,11 +62,14 @@ export function StockView({
   role,
   barcodePrefix,
   onSaveProduct,
+  onDeleteProduct,
+  getProductUsage,
   onAddProductCategory,
   onAdjustStock,
   onOpenLabel,
 }: StockViewProps) {
   const [tab, setTab] = useState<'catalogue' | 'mouvements'>('catalogue');
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'tous' | 'ok' | 'bas' | 'rupture'>('tous');
   const [categoryFilter, setCategoryFilter] = useState<string>('Toutes');
@@ -558,19 +570,30 @@ export function StockView({
                               <Tag className="h-3.5 w-3.5" />
                             </button>
                             {role === 'gerant' && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setIsCreating(false);
-                                  setSkuManuallyEdited(true);
-                                  setAddingCat(false);
-                                  setEditingProduct({ ...p });
-                                }}
-                                title="Modifier la fiche"
-                                className="rounded p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setIsCreating(false);
+                                    setSkuManuallyEdited(true);
+                                    setAddingCat(false);
+                                    setEditingProduct({ ...p });
+                                  }}
+                                  title="Modifier la fiche"
+                                  className="rounded p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget(p)}
+                                  title="Supprimer l’article"
+                                  aria-label={`Supprimer ${p.name}`}
+                                  className="rounded p-1.5 text-ink-muted hover:bg-danger-soft hover:text-danger"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </>
                             )}
                           </div>
                         </td>
@@ -662,18 +685,29 @@ export function StockView({
                         Étiquette
                       </button>
                       {role === 'gerant' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsCreating(false);
-                            setSkuManuallyEdited(true);
-                            setAddingCat(false);
-                            setEditingProduct({ ...p });
-                          }}
-                          className="rounded border border-line px-2.5 py-1 text-[11px] text-ink hover:bg-surface-muted"
-                        >
-                          Modifier
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsCreating(false);
+                              setSkuManuallyEdited(true);
+                              setAddingCat(false);
+                              setEditingProduct({ ...p });
+                            }}
+                            className="rounded border border-line px-2.5 py-1 text-[11px] text-ink hover:bg-surface-muted"
+                          >
+                            Modifier
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(p)}
+                            title="Supprimer l’article"
+                            aria-label={`Supprimer ${p.name}`}
+                            className="rounded border border-danger/30 px-2 py-1 text-[11px] text-danger hover:bg-danger-soft"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -1101,25 +1135,45 @@ export function StockView({
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-line pt-4">
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingProduct(null);
-                  setIsCreating(false);
-                  setAddingCat(false);
-                }}
-                className="rounded-md border border-line-strong px-4 py-2 text-xs font-medium text-ink hover:bg-surface-muted"
-              >
-                Annuler
-              </button>
-              <button
-                type="submit"
-                disabled={Boolean(skuConflict || barcodeConflict)}
-                className="rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-45"
-              >
-                Enregistrer l’article
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+              <div>
+                {!isCreating && role === 'gerant' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = editingProduct;
+                      setEditingProduct(null);
+                      setIsCreating(false);
+                      setAddingCat(false);
+                      setDeleteTarget(target);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-danger/35 px-3 py-2 text-xs font-medium text-danger hover:bg-danger-soft"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Supprimer
+                  </button>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingProduct(null);
+                    setIsCreating(false);
+                    setAddingCat(false);
+                  }}
+                  className="rounded-md border border-line-strong px-4 py-2 text-xs font-medium text-ink hover:bg-surface-muted"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={Boolean(skuConflict || barcodeConflict)}
+                  className="rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-45"
+                >
+                  Enregistrer l’article
+                </button>
+              </div>
             </div>
           </form>
         )}
@@ -1207,6 +1261,30 @@ export function StockView({
           </form>
         )}
       </Modal>
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        title="Supprimer l’article"
+        itemLabel={deleteTarget ? `${deleteTarget.name} (${deleteTarget.sku})` : ''}
+        warning={(() => {
+          if (!deleteTarget) return undefined;
+          const usage = getProductUsage(deleteTarget.id);
+          const parts: string[] = [];
+          if (usage.sales > 0) parts.push(`${usage.sales} vente(s)`);
+          if (usage.returns > 0) parts.push(`${usage.returns} retour(s)`);
+          if (usage.orders > 0) parts.push(`${usage.orders} commande(s)/devis`);
+          if (usage.purchaseOrders > 0) parts.push(`${usage.purchaseOrders} bon(s) d’achat`);
+          if (parts.length === 0) return undefined;
+          return `Cet article apparaît déjà dans ${parts.join(', ')}. Les anciens tickets et reçus resteront intacts, mais l’article sera retiré du catalogue actif.`;
+        })()}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) {
+            onDeleteProduct(deleteTarget.id);
+            setDeleteTarget(null);
+          }
+        }}
+      />
     </div>
   );
 }
