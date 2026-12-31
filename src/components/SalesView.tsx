@@ -176,7 +176,7 @@ export function SalesView({
   const handleExport = () => {
     if (sectionTab === 'retours') {
       exportToCsv(
-        `decor-home-retours-${todayStr}.csv`,
+        `gestion-retours-${todayStr}.csv`,
         ['Date', 'N° Retour', 'Ticket origine', 'Client', 'Solution', 'Montant DA', 'Motif'],
         filteredReturns.map((r) => [
           formatDateTime(r.date),
@@ -191,7 +191,7 @@ export function SalesView({
       return;
     }
     exportToCsv(
-      `decor-home-ventes-${todayStr}.csv`,
+      `gestion-ventes-${todayStr}.csv`,
       [
         'Date',
         'N° Ticket',

@@ -365,6 +365,12 @@ export default function App() {
     [cloudUserId, notify]
   );
 
+  // Keep browser / desktop window title synced with configured store name
+  useEffect(() => {
+    const name = state.settings.storeName.trim();
+    document.title = name ? `${name} — Gestion` : 'Gestion Boutique';
+  }, [state.settings.storeName]);
+
   // Track Supabase Auth session
   useEffect(() => {
     const client = supabase;
@@ -1210,7 +1216,7 @@ export default function App() {
       link.href = url;
       link.setAttribute(
         'download',
-        `decor-home-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`
+        `gestion-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`
       );
       document.body.appendChild(link);
       link.click();

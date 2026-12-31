@@ -1,13 +1,17 @@
 {
-  "name": "react-example",
+  "name": "gestion-boutique",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "Logiciel de gestion retail hors ligne (caisse, stock, étiquettes, commandes, fournisseurs, comptabilité)",
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
+    "build:desktop": "ELECTRON_BUILD=true vite build",
+    "dist:win": "npx electron-builder --win --x64 --publish never",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
+    "clean": "rm -rf dist release server.js",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
@@ -33,5 +37,39 @@
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
     "vite-plugin-pwa": "^2.0.0"
+  },
+  "author": "Gestion Boutique",
+  "build": {
+    "appId": "com.gestionboutique.app",
+    "productName": "Gestion Boutique",
+    "npmRebuild": false,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "public/pwa-512x512.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "public/pwa-512x512.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Gestion Boutique",
+      "artifactName": "Gestion-Boutique-Setup-${version}.exe"
+    }
   }
 }

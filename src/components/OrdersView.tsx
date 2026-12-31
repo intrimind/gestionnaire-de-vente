@@ -105,6 +105,7 @@ export function OrdersView({
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [initialDeposit, setInitialDeposit] = useState<number>(0);
   const [initialDepositMethod, setInitialDepositMethod] = useState<PaymentMethod>('especes');
+  const [discountPercent, setDiscountPercent] = useState<number>(0);
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState<LineItem[]>([]);
   const [selectedProdId, setSelectedProdId] = useState('');
@@ -181,6 +182,7 @@ export function OrdersView({
     setSelectedProdId('');
     setInitialDeposit(0);
     setInitialDepositMethod('especes');
+    setDiscountPercent(0);
     setNotes('');
     setDeliveryMode('retrait');
     setDeliveryAddress('');
@@ -194,6 +196,7 @@ export function OrdersView({
     setDueDate(order.dueDate);
     setItems(order.items.map((i) => ({ ...i })));
     setSelectedProdId('');
+    setDiscountPercent(order.discountPercent ?? 0);
     setDeliveryMode(order.deliveryMode);
     setDeliveryAddress(order.deliveryMode === 'livraison' ? order.deliveryAddress : '');
     setNotes(order.notes);
@@ -231,7 +234,10 @@ export function OrdersView({
     setSelectedProdId('');
   };
 
-  const formTotal = items.reduce((acc, i) => acc + i.qty * i.unitPrice, 0);
+  const formSubtotal = items.reduce((acc, i) => acc + i.qty * i.unitPrice, 0);
+  const clampedDiscountPct = Math.max(0, Math.min(100, discountPercent));
+  const formDiscountAmount = Math.round((formSubtotal * clampedDiscountPct) / 100);
+  const formTotal = Math.max(0, formSubtotal - formDiscountAmount);
 
   const handleSubmitOrder = (e: React.FormEvent) => {
     e.preventDefault();
@@ -247,6 +253,9 @@ export function OrdersView({
         clientName: client.name,
         clientPhone: client.phone,
         items,
+        subtotal: formSubtotal,
+        discountPercent: clampedDiscountPct,
+        discountAmount: formDiscountAmount,
         total: formTotal,
         payments: existingPayments,
         deliveryMode,
@@ -290,6 +299,9 @@ export function OrdersView({
       clientName: client.name,
       clientPhone: client.phone,
       items,
+      subtotal: formSubtotal,
+      discountPercent: clampedDiscountPct,
+      discountAmount: formDiscountAmount,
       total: formTotal,
       depositPaid: clampedDeposit,
       payments,
@@ -620,6 +632,12 @@ export function OrdersView({
                       <div className="font-mono text-sm font-semibold text-ink">
                         {formatDZD(order.total)}
                       </div>
+                      {(order.discountAmount ?? 0) > 0 && (
+                        <div className="font-mono text-[10px] font-medium text-ok">
+                          Remise {order.discountPercent ? `−${order.discountPercent}% ` : ''}
+                          (−{formatDZD(order.discountAmount ?? 0)})
+                        </div>
+                      )}
                     </div>
                     {tab === 'commande' && (
                       <>
@@ -687,13 +705,18 @@ export function OrdersView({
               <select
                 required
                 value={clientId}
-                onChange={(e) => setClientId(e.target.value)}
+                onChange={(e) => {
+                  const nextIdVal = e.target.value;
+                  setClientId(nextIdVal);
+                  const chosen = clients.find((c) => c.id === nextIdVal);
+                  setDiscountPercent(chosen?.discountPercent && chosen.discountPercent > 0 ? chosen.discountPercent : 0);
+                }}
                 className="w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink"
               >
                 <option value="">Choisir un client…</option>
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name} ({c.wilaya})
+                    {c.name} ({c.wilaya}){c.discountPercent > 0 ? ` — −${c.discountPercent}%` : ''}
                   </option>
                 ))}
               </select>
@@ -837,7 +860,23 @@ export function OrdersView({
                 </div>
               </>
             )}
-            <div className={!editingOrder && newKind === 'commande' ? 'sm:col-span-2' : 'sm:col-span-2'}>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ink">
+                Remise client (%)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={discountPercent || ''}
+                onChange={(e) =>
+                  setDiscountPercent(Math.max(0, Math.min(100, Number(e.target.value) || 0)))
+                }
+                placeholder="0"
+                className="w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle tabular-nums"
+              />
+            </div>
+            <div>
               <label className="mb-1 block text-xs font-medium text-ink">
                 Notes / précisions
               </label>
@@ -851,12 +890,25 @@ export function OrdersView({
             </div>
           </div>
 
-          <div className="flex items-center justify-between border-t border-line pt-4">
-            <div className="text-xs">
-              <span className="text-ink-muted">Total : </span>
-              <span className="font-mono text-base font-semibold text-ink tabular-nums">
-                {formatDZD(formTotal)}
-              </span>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+            <div className="space-y-0.5 text-xs tabular-nums">
+              {formDiscountAmount > 0 && (
+                <div className="text-[11px] text-ink-muted">
+                  Sous-total <span className="font-mono">{formatDZD(formSubtotal)}</span>
+                  <span className="mx-1.5 text-line-strong">·</span>
+                  <span className="font-medium text-ok">
+                    Remise −{clampedDiscountPct}% (−{formatDZD(formDiscountAmount)})
+                  </span>
+                </div>
+              )}
+              <div>
+                <span className="text-ink-muted">
+                  {formDiscountAmount > 0 ? 'Total net : ' : 'Total : '}
+                </span>
+                <span className="font-mono text-base font-semibold text-ink">
+                  {formatDZD(formTotal)}
+                </span>
+              </div>
             </div>
             <div className="flex gap-2">
               <button

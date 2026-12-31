@@ -6,22 +6,26 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const isElectronBuild = process.env.ELECTRON_BUILD === 'true';
+
   return {
+    base: isElectronBuild ? './' : '/',
     plugins: [
       react(),
       tailwindcss(),
-      VitePWA({
-        registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
-        manifest: {
-          id: '/',
-          name: 'Décor Home Gestion',
-          short_name: 'Décor Home',
-          description:
-            'Logiciel de gestion hors-ligne pour Décor Home : caisse, douchette, tickets, stock, étiquettes, commandes, clients, fournisseurs et comptabilité en DZD.',
-          theme_color: '#1E2124',
-          background_color: '#1E2124',
-          display: 'standalone',
+      !isElectronBuild &&
+        VitePWA({
+          registerType: 'autoUpdate',
+          includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+          manifest: {
+            id: '/',
+            name: 'Gestion Boutique',
+            short_name: 'Gestion',
+            description:
+              'Logiciel de gestion hors ligne : caisse, douchette, tickets, stock, étiquettes, commandes, clients, fournisseurs et comptabilité en DZD.',
+            theme_color: '#1E2124',
+            background_color: '#1E2124',
+            display: 'standalone',
           start_url: '/',
           scope: '/',
           lang: 'fr',

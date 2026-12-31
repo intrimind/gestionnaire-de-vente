@@ -110,7 +110,7 @@ export function AccountingView({
 
   const handleExport = () => {
     exportToCsv(
-      `decor-home-comptabilite-${todayStr}.csv`,
+      `gestion-comptabilite-${todayStr}.csv`,
       ['Date', 'Référence', 'Libellé', 'Type', 'Mode paiement', 'Montant DA'],
       ledger.map((l) => [
         l.date,

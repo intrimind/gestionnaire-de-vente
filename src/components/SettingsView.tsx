@@ -92,7 +92,7 @@ export function SettingsView({
       ...draft,
       managerPasswordHash: settings.managerPasswordHash,
     });
-    onNotify('Paramètres Décor Home enregistrés.', 'ok');
+    onNotify('Paramètres du magasin enregistrés.', 'ok');
   };
 
   const handleSavePassword = async (e: React.FormEvent) => {
@@ -183,7 +183,7 @@ export function SettingsView({
           Paramètres & Matériel boutique
         </h1>
         <p className="mt-1 text-xs text-ink-muted">
-          Identité Décor Home, catégories personnalisées, douchette, imprimante tickets et
+          Identité de la boutique, catégories personnalisées, douchette, imprimante tickets et
           étiquettes
         </p>
       </div>
@@ -508,7 +508,7 @@ export function SettingsView({
                 </button>
               ) : (
                 <div className="flex flex-wrap items-center gap-2 rounded-md border border-line-strong bg-canvas p-3 text-xs">
-                  <span className="font-medium text-ink">Recharger les exemples Décor Home ?</span>
+                  <span className="font-medium text-ink">Recharger les exemples de démonstration ?</span>
                   <button
                     type="button"
                     onClick={() => {

@@ -291,7 +291,7 @@ export function StockView({
 
   const handleExport = () => {
     exportToCsv(
-      `decor-home-stock-${new Date().toISOString().slice(0, 10)}.csv`,
+      `gestion-stock-${new Date().toISOString().slice(0, 10)}.csv`,
       [
         'SKU',
         'Code-barres',

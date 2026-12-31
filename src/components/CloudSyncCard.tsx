@@ -130,10 +130,11 @@ export function CloudSyncCard({
 
       {!isSupabaseConfigured ? (
         <div className="mt-4 space-y-2 rounded-md border border-line bg-canvas p-4 text-xs text-ink-muted">
-          <p className="font-medium text-ink">Synchronisation cloud non configurée</p>
+          <p className="font-medium text-ink">Mode local autonome (100 % hors ligne)</p>
           <p>
-            Le service cloud n’est pas encore activé sur cet environnement. Toutes vos données
-            continuent d’être enregistrées localement sur cet appareil.
+            Toutes vos données sont enregistrées directement sur cet appareil, sans abonnement ni
+            connexion Internet requise. Pensez à exporter régulièrement une sauvegarde JSON ci-dessous
+            sur une clé USB ou un disque externe.
           </p>
         </div>
       ) : !userEmail ? (

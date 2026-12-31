@@ -138,6 +138,9 @@ export interface CustomerOrder {
   clientName: string;
   clientPhone: string;
   items: LineItem[];
+  subtotal?: number;
+  discountPercent?: number;
+  discountAmount?: number;
   total: number;
   depositPaid: number;
   payments?: OrderPayment[];
