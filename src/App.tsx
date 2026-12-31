@@ -630,6 +630,32 @@ export default function App() {
   };
 
   const handleSaveProduct = (product: Product, isNew: boolean) => {
+    const skuKey = product.sku.trim().toLowerCase();
+    const barcodeKey = product.barcode.trim().toLowerCase();
+    const skuConflict = skuKey
+      ? state.products.find(
+          (p) => p.id !== product.id && p.sku.trim().toLowerCase() === skuKey
+        )
+      : undefined;
+    if (skuConflict) {
+      notify(
+        `Impossible d’enregistrer : la référence « ${product.sku} » est déjà utilisée par « ${skuConflict.name} ».`,
+        'danger'
+      );
+      return;
+    }
+    const barcodeConflict = barcodeKey
+      ? state.products.find(
+          (p) => p.id !== product.id && p.barcode.trim().toLowerCase() === barcodeKey
+        )
+      : undefined;
+    if (barcodeConflict) {
+      notify(
+        `Impossible d’enregistrer : le code-barres « ${product.barcode} » est déjà utilisé par « ${barcodeConflict.name} ».`,
+        'danger'
+      );
+      return;
+    }
     setState((prev) => ({
       ...prev,
       products: isNew

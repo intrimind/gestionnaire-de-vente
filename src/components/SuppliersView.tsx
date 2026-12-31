@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   Copy,
   FileSpreadsheet,
@@ -405,10 +406,60 @@ export function SuppliersView({
   const blMarginValue = blTotalSale - blTotalCost;
   const blNewCount = validLines.filter((l) => !l.productId).length;
 
+  const blConflicts = useMemo(() => {
+    const skuCount = new Map<string, number>();
+    const barcodeCount = new Map<string, number>();
+    for (const l of blLines) {
+      const sk = l.sku.trim().toLowerCase();
+      const bk = l.barcode.trim().toLowerCase();
+      if (sk) skuCount.set(sk, (skuCount.get(sk) ?? 0) + 1);
+      if (bk) barcodeCount.set(bk, (barcodeCount.get(bk) ?? 0) + 1);
+    }
+    const lineErrors = new Map<string, { sku?: string; barcode?: string }>();
+    const summaryLabels: string[] = [];
+    for (const l of blLines) {
+      const sk = l.sku.trim().toLowerCase();
+      const bk = l.barcode.trim().toLowerCase();
+      const err: { sku?: string; barcode?: string } = {};
+      if (sk) {
+        if ((skuCount.get(sk) ?? 0) > 1) {
+          err.sku = 'Doublon dans ce BL';
+          summaryLabels.push(`réf. ${l.sku.trim()}`);
+        } else if (!l.productId) {
+          const hit = products.find((p) => p.sku.trim().toLowerCase() === sk);
+          if (hit) {
+            err.sku = `Déjà utilisée par « ${hit.name} »`;
+            summaryLabels.push(`réf. ${l.sku.trim()}`);
+          }
+        }
+      }
+      if (bk) {
+        if ((barcodeCount.get(bk) ?? 0) > 1) {
+          err.barcode = 'Doublon dans ce BL';
+          summaryLabels.push(`code ${l.barcode.trim()}`);
+        } else if (!l.productId) {
+          const hit = products.find((p) => p.barcode.trim().toLowerCase() === bk);
+          if (hit) {
+            err.barcode = `Déjà utilisé par « ${hit.name} »`;
+            summaryLabels.push(`code ${l.barcode.trim()}`);
+          }
+        }
+      }
+      if (err.sku || err.barcode) {
+        lineErrors.set(l.localId, err);
+      }
+    }
+    return {
+      lineErrors,
+      uniqueLabels: Array.from(new Set(summaryLabels)),
+      hasConflicts: lineErrors.size > 0,
+    };
+  }, [blLines, products]);
+
   const handleSubmitBl = (e: React.FormEvent) => {
     e.preventDefault();
     const sup = suppliers.find((s) => s.id === blSupplierId);
-    if (!sup || validLines.length === 0) return;
+    if (!sup || validLines.length === 0 || blConflicts.hasConflicts) return;
 
     const items: PurchaseOrderItem[] = validLines.map((l) => ({
       productId: l.productId,
@@ -1191,6 +1242,7 @@ export function SuppliersView({
                     ? products.find((p) => p.id === line.productId)
                     : undefined;
                   const marginPct = computeMarginPercent(line.unitCost, line.salePrice);
+                  const lineErr = blConflicts.lineErrors.get(line.localId);
                   return (
                     <tr key={line.localId} className="align-top">
                       <td className="px-2.5 py-2">
@@ -1200,8 +1252,15 @@ export function SuppliersView({
                           onChange={(e) => updateLine(line.localId, { sku: e.target.value })}
                           placeholder="Auto"
                           aria-label="Référence article"
-                          className="w-full rounded border border-line bg-canvas px-2 py-1.5 font-mono text-[11px] text-ink placeholder:font-sans placeholder:text-ink-subtle"
+                          className={`w-full rounded border bg-canvas px-2 py-1.5 font-mono text-[11px] text-ink placeholder:font-sans placeholder:text-ink-subtle ${
+                            lineErr?.sku ? 'border-danger' : 'border-line'
+                          }`}
                         />
+                        {lineErr?.sku && (
+                          <div className="mt-0.5 text-[10px] font-medium text-danger leading-tight">
+                            {lineErr.sku}
+                          </div>
+                        )}
                       </td>
                       <td className="px-2 py-2">
                         <input
@@ -1210,8 +1269,15 @@ export function SuppliersView({
                           onChange={(e) => updateLine(line.localId, { barcode: e.target.value })}
                           placeholder="Scan ou auto"
                           aria-label="Code-barres article"
-                          className="w-full rounded border border-line bg-canvas px-2 py-1.5 font-mono text-[11px] text-ink placeholder:font-sans placeholder:text-ink-subtle"
+                          className={`w-full rounded border bg-canvas px-2 py-1.5 font-mono text-[11px] text-ink placeholder:font-sans placeholder:text-ink-subtle ${
+                            lineErr?.barcode ? 'border-danger' : 'border-line'
+                          }`}
                         />
+                        {lineErr?.barcode && (
+                          <div className="mt-0.5 text-[10px] font-medium text-danger leading-tight">
+                            {lineErr.barcode}
+                          </div>
+                        )}
                       </td>
                       <td className="px-2 py-2">
                         <input
@@ -1364,6 +1430,17 @@ export function SuppliersView({
             </div>
           </div>
 
+          {blConflicts.hasConflicts && (
+            <div className="flex items-center gap-2 rounded-md border border-danger/35 bg-danger-soft px-3 py-2 text-xs text-danger">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>
+                Doublon détecté ({blConflicts.uniqueLabels.slice(0, 4).join(', ')}
+                {blConflicts.uniqueLabels.length > 4 ? '…' : ''}) — corrigez les champs en rouge
+                avant de valider le bon d’achat.
+              </span>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
             <div className="flex flex-wrap items-center gap-5 text-xs tabular-nums">
               <div>
@@ -1403,7 +1480,7 @@ export function SuppliersView({
               </button>
               <button
                 type="submit"
-                disabled={!blSupplierId || validLines.length === 0}
+                disabled={!blSupplierId || validLines.length === 0 || blConflicts.hasConflicts}
                 className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-45"
               >
                 {blReceiveNow ? 'Enregistrer & entrer en stock' : 'Enregistrer en brouillon'}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowUpDown,
   Download,
   Pencil,
@@ -60,6 +61,7 @@ export function StockView({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'tous' | 'ok' | 'bas' | 'rupture'>('tous');
   const [categoryFilter, setCategoryFilter] = useState<string>('Toutes');
+  const [onlyDuplicates, setOnlyDuplicates] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     try {
       const saved = window.localStorage.getItem(STOCK_VIEW_KEY);
@@ -94,11 +96,54 @@ export function StockView({
     return Array.from(set);
   }, [productCategories, products]);
 
+  const duplicateInfo = useMemo(() => {
+    const skuCounts = new Map<string, number>();
+    const barcodeCounts = new Map<string, number>();
+    for (const p of products) {
+      const sk = p.sku.trim().toLowerCase();
+      const bk = normalizeScannerBarcode(p.barcode).toLowerCase();
+      if (sk) skuCounts.set(sk, (skuCounts.get(sk) ?? 0) + 1);
+      if (bk) barcodeCounts.set(bk, (barcodeCounts.get(bk) ?? 0) + 1);
+    }
+    const skuSet = new Set<string>();
+    const barcodeSet = new Set<string>();
+    const labels: string[] = [];
+    for (const [k, c] of skuCounts.entries()) {
+      if (c > 1) {
+        skuSet.add(k);
+        const sample = products.find((p) => p.sku.trim().toLowerCase() === k)?.sku ?? k;
+        labels.push(sample);
+      }
+    }
+    for (const [k, c] of barcodeCounts.entries()) {
+      if (c > 1) {
+        barcodeSet.add(k);
+        const sample =
+          products.find((p) => normalizeScannerBarcode(p.barcode).toLowerCase() === k)?.barcode ??
+          k;
+        labels.push(sample);
+      }
+    }
+    const affectedCount = products.filter(
+      (p) =>
+        skuSet.has(p.sku.trim().toLowerCase()) ||
+        barcodeSet.has(normalizeScannerBarcode(p.barcode).toLowerCase())
+    ).length;
+    return { skuSet, barcodeSet, labels, affectedCount };
+  }, [products]);
+
   const filtered = useMemo(() => {
     const raw = search.trim();
     const q = raw.toLowerCase();
     const normalizedQ = normalizeScannerBarcode(raw).toLowerCase();
+    const dupFilterActive = onlyDuplicates && duplicateInfo.affectedCount > 0;
     return products.filter((p) => {
+      if (dupFilterActive) {
+        const isDup =
+          duplicateInfo.skuSet.has(p.sku.trim().toLowerCase()) ||
+          duplicateInfo.barcodeSet.has(normalizeScannerBarcode(p.barcode).toLowerCase());
+        if (!isDup) return false;
+      }
       const catOk = categoryFilter === 'Toutes' || p.category === categoryFilter;
       const statusOk =
         statusFilter === 'tous' ||
@@ -114,7 +159,7 @@ export function StockView({
         p.variant.toLowerCase().includes(q);
       return catOk && statusOk && qOk;
     });
-  }, [products, search, categoryFilter, statusFilter]);
+  }, [products, search, categoryFilter, statusFilter, onlyDuplicates, duplicateInfo]);
 
   const inventoryValueSale = products.reduce((acc, p) => acc + p.stock * p.salePrice, 0);
   const inventoryValueCost = products.reduce((acc, p) => acc + p.stock * p.purchasePrice, 0);
@@ -165,9 +210,29 @@ export function StockView({
     setAddingCat(false);
   };
 
+  const editingSkuKey = editingProduct?.sku.trim().toLowerCase() ?? '';
+  const editingBarcodeKey = editingProduct
+    ? normalizeScannerBarcode(editingProduct.barcode).toLowerCase()
+    : '';
+  const skuConflict =
+    editingProduct && editingSkuKey
+      ? products.find(
+          (p) => p.id !== editingProduct.id && p.sku.trim().toLowerCase() === editingSkuKey
+        )
+      : undefined;
+  const barcodeConflict =
+    editingProduct && editingBarcodeKey
+      ? products.find(
+          (p) =>
+            p.id !== editingProduct.id &&
+            normalizeScannerBarcode(p.barcode).toLowerCase() === editingBarcodeKey
+        )
+      : undefined;
+
   const handleSaveForm = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct || !editingProduct.name.trim() || !editingProduct.category) return;
+    if (skuConflict || barcodeConflict) return;
     const words = editingProduct.name.trim().split(/\s+/);
     const monogram =
       words.length >= 2
@@ -350,6 +415,30 @@ export function StockView({
         )}
       </div>
 
+      {tab === 'catalogue' && duplicateInfo.affectedCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/35 bg-danger-soft px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2 text-danger">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>
+              <span className="font-semibold">
+                {duplicateInfo.affectedCount} article{duplicateInfo.affectedCount > 1 ? 's' : ''} en
+                doublon
+              </span>{' '}
+              ({duplicateInfo.labels.slice(0, 4).join(', ')}
+              {duplicateInfo.labels.length > 4 ? '…' : ''}) — corrigez la référence ou le code-barres
+              pour éviter les confusions en caisse.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOnlyDuplicates((prev) => !prev)}
+            className="rounded-md border border-danger/40 bg-surface px-3 py-1 text-[11px] font-medium text-danger hover:bg-surface-muted whitespace-nowrap shrink-0"
+          >
+            {onlyDuplicates ? 'Afficher tout' : 'Voir les doublons'}
+          </button>
+        </div>
+      )}
+
       {tab === 'catalogue' ? (
         filtered.length === 0 ? (
           <div className="rounded-lg border border-line bg-surface p-12 text-center text-xs text-ink-muted">
@@ -376,6 +465,10 @@ export function StockView({
                     const margin = computeMarginPercent(p.purchasePrice, p.salePrice);
                     const isOut = p.stock === 0;
                     const isLow = p.stock > 0 && p.stock <= p.minStock;
+                    const isDupSku = duplicateInfo.skuSet.has(p.sku.trim().toLowerCase());
+                    const isDupBarcode = duplicateInfo.barcodeSet.has(
+                      normalizeScannerBarcode(p.barcode).toLowerCase()
+                    );
                     return (
                       <tr key={p.id} className="hover:bg-surface-muted/60">
                         <td className="px-4 py-3">
@@ -387,10 +480,30 @@ export function StockView({
                           </div>
                         </td>
                         <td className="px-3 py-3 font-mono text-[11px] tabular-nums">
-                          <div className="text-ink">{p.sku}</div>
-                          <div className="flex items-center gap-1 text-ink-subtle">
+                          <div
+                            className={`flex items-center gap-1.5 ${
+                              isDupSku ? 'font-semibold text-danger' : 'text-ink'
+                            }`}
+                          >
+                            <span>{p.sku}</span>
+                            {isDupSku && (
+                              <span className="font-sans text-[10px] font-semibold text-danger">
+                                · Doublon
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            className={`flex items-center gap-1 ${
+                              isDupBarcode ? 'font-semibold text-danger' : 'text-ink-subtle'
+                            }`}
+                          >
                             <ScanBarcode className="h-3 w-3" />
-                            {p.barcode}
+                            <span>{p.barcode}</span>
+                            {isDupBarcode && (
+                              <span className="font-sans text-[10px] font-semibold text-danger">
+                                · Doublon
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className="px-3 py-3 text-ink-muted">
@@ -474,6 +587,10 @@ export function StockView({
               const margin = computeMarginPercent(p.purchasePrice, p.salePrice);
               const isOut = p.stock === 0;
               const isLow = p.stock > 0 && p.stock <= p.minStock;
+              const isDupSku = duplicateInfo.skuSet.has(p.sku.trim().toLowerCase());
+              const isDupBarcode = duplicateInfo.barcodeSet.has(
+                normalizeScannerBarcode(p.barcode).toLowerCase()
+              );
               return (
                 <div
                   key={p.id}
@@ -481,14 +598,22 @@ export function StockView({
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-ink-subtle">
-                      <span>{p.sku}</span>
+                      <span className={isDupSku ? 'font-semibold text-danger' : ''}>
+                        {p.sku}
+                        {isDupSku ? ' · Doublon' : ''}
+                      </span>
                       <span className="font-sans text-ink-muted">{p.location}</span>
                     </div>
                     <h3 className="mt-2 text-sm font-semibold text-ink">{p.name}</h3>
                     <p className="mt-0.5 text-xs text-ink-muted">{p.variant}</p>
-                    <p className="mt-1.5 flex items-center gap-1.5 font-mono text-[11px] text-ink-subtle">
+                    <p
+                      className={`mt-1.5 flex items-center gap-1.5 font-mono text-[11px] ${
+                        isDupBarcode ? 'font-semibold text-danger' : 'text-ink-subtle'
+                      }`}
+                    >
                       <ScanBarcode className="h-3 w-3" />
                       {p.barcode}
+                      {isDupBarcode ? ' · Doublon' : ''}
                     </p>
                   </div>
 
@@ -561,16 +686,29 @@ export function StockView({
             {filtered.map((p) => {
               const isOut = p.stock === 0;
               const isLow = p.stock > 0 && p.stock <= p.minStock;
+              const isDupSku = duplicateInfo.skuSet.has(p.sku.trim().toLowerCase());
+              const isDupBarcode = duplicateInfo.barcodeSet.has(
+                normalizeScannerBarcode(p.barcode).toLowerCase()
+              );
               return (
                 <div
                   key={p.id}
                   className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-xs hover:bg-surface-muted/60"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <span className="w-24 font-mono text-[11px] text-ink-subtle shrink-0">
+                    <span
+                      className={`w-24 font-mono text-[11px] shrink-0 ${
+                        isDupSku || isDupBarcode ? 'font-semibold text-danger' : 'text-ink-subtle'
+                      }`}
+                    >
                       {p.sku}
                     </span>
                     <span className="truncate font-medium text-ink">{p.name}</span>
+                    {(isDupSku || isDupBarcode) && (
+                      <span className="text-[10px] font-semibold text-danger shrink-0">
+                        Doublon
+                      </span>
+                    )}
                     <span className="hidden truncate text-ink-subtle md:inline">{p.category}</span>
                   </div>
                   <div className="flex items-center gap-4 tabular-nums shrink-0">
@@ -765,7 +903,9 @@ export function StockView({
                       setSkuManuallyEdited(true);
                       setEditingProduct({ ...editingProduct, sku: e.target.value });
                     }}
-                    className="flex-1 rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink"
+                    className={`flex-1 rounded-md border bg-canvas px-3 py-2 font-mono text-xs text-ink ${
+                      skuConflict ? 'border-danger focus:border-danger' : 'border-line'
+                    }`}
                   />
                   <button
                     type="button"
@@ -782,6 +922,11 @@ export function StockView({
                     <RefreshCw className="h-3.5 w-3.5" />
                   </button>
                 </div>
+                {skuConflict && (
+                  <p className="mt-1 text-[11px] font-medium text-danger">
+                    Déjà utilisée par « {skuConflict.name} ». Modifiez-la ou cliquez sur ↻.
+                  </p>
+                )}
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-ink">
@@ -816,7 +961,9 @@ export function StockView({
                         barcode: normalizeScannerBarcode(e.target.value),
                       })
                     }
-                    className="flex-1 rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink tabular-nums"
+                    className={`flex-1 rounded-md border bg-canvas px-3 py-2 font-mono text-xs text-ink tabular-nums ${
+                      barcodeConflict ? 'border-danger focus:border-danger' : 'border-line'
+                    }`}
                   />
                   <button
                     type="button"
@@ -832,6 +979,11 @@ export function StockView({
                     <RefreshCw className="h-3.5 w-3.5" />
                   </button>
                 </div>
+                {barcodeConflict && (
+                  <p className="mt-1 text-[11px] font-medium text-danger">
+                    Déjà utilisé par « {barcodeConflict.name} ». Modifiez-le ou cliquez sur ↻.
+                  </p>
+                )}
               </div>
               {isCreating && (
                 <p className="sm:col-span-2 rounded-md border border-line bg-canvas px-3 py-2 text-[11px] text-ink-muted">
@@ -963,7 +1115,8 @@ export function StockView({
               </button>
               <button
                 type="submit"
-                className="rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover"
+                disabled={Boolean(skuConflict || barcodeConflict)}
+                className="rounded-md bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-45"
               >
                 Enregistrer l’article
               </button>
