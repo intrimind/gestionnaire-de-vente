@@ -42,6 +42,7 @@
   "build": {
     "appId": "com.gestionboutique.app",
     "productName": "Gestion Boutique",
+    "compression": "maximum",
     "npmRebuild": false,
     "directories": {
       "output": "release"
