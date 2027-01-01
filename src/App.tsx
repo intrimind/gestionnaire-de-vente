@@ -74,6 +74,8 @@ import {
   supabase,
   type CloudSyncStatus,
 } from './lib/supabase';
+import { loadLicenseState, type LicenseState } from './lib/license';
+import { ActivationModal, ActivationScreen } from './components/ActivationScreen';
 
 const STORAGE_KEY = 'decor-home-state-v1';
 const UPDATED_AT_KEY = 'decor-home-updated-at-v1';
@@ -186,6 +188,9 @@ export default function App() {
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => loadInitialLastSyncedAt());
   const [syncError, setSyncError] = useState<string | null>(null);
 
+  const [license, setLicense] = useState<LicenseState | null>(null);
+  const [activationModalOpen, setActivationModalOpen] = useState(false);
+
   const hasMountedRef = useRef(false);
   const skipNextPushRef = useRef(false);
   const stateRef = useRef(state);
@@ -228,6 +233,23 @@ export default function App() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [activeNav]);
+
+  useEffect(() => {
+    let active = true;
+    const refreshLicense = () => {
+      void loadLicenseState().then((next) => {
+        if (active) setLicense(next);
+      });
+    };
+    refreshLicense();
+    const intervalId = window.setInterval(refreshLicense, 60 * 60 * 1000);
+    window.addEventListener('focus', refreshLicense);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', refreshLicense);
+    };
+  }, []);
 
   const notify = useCallback((message: string, tone: ToastMessage['tone'] = 'ok') => {
     const id = Date.now();
@@ -1379,6 +1401,42 @@ export default function App() {
     </div>
   );
 
+  const handleLicenseActivated = useCallback(
+    (nextState: LicenseState) => {
+      setLicense(nextState);
+      notify('Licence à vie activée avec succès. Merci !', 'ok');
+    },
+    [notify]
+  );
+
+  if (license && license.status === 'expired') {
+    return (
+      <>
+        <ActivationScreen
+          storeName={state.settings.storeName}
+          license={license}
+          onActivated={handleLicenseActivated}
+          onExportBackup={handleExportBackup}
+        />
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className={`fixed bottom-5 right-5 z-50 rounded-md border px-4 py-2.5 text-xs font-medium text-white no-print ${
+              toast.tone === 'danger'
+                ? 'border-[#B94A4A] bg-[#8F3535]'
+                : toast.tone === 'warn'
+                  ? 'border-[#A67834] bg-[#7D5822]'
+                  : 'border-[#3B7A65] bg-[#243831]'
+            }`}
+          >
+            {toast.message}
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="flex min-h-screen bg-canvas text-ink">
       {/* Offline status indicator */}
@@ -1455,6 +1513,38 @@ export default function App() {
             )}
           </div>
         </header>
+
+        {license && license.status === 'trial' && (
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 border-b px-5 py-2 text-xs lg:px-8 no-print ${
+              license.daysRemaining <= 3
+                ? 'border-warn/40 bg-warn/10 text-warn'
+                : 'border-line bg-surface-muted/60 text-ink-muted'
+            }`}
+          >
+            <span>
+              Période d’essai gratuit :{' '}
+              <strong className="font-semibold text-ink">
+                {license.daysRemaining <= 1
+                  ? `${license.daysRemaining} jour restant`
+                  : `${license.daysRemaining} jours restants`}
+              </strong>{' '}
+              sur {license.trialDays}.
+              {license.clockTampered && (
+                <span className="ml-2 text-danger">
+                  Vérifiez la date et l’heure de l’ordinateur.
+                </span>
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={() => setActivationModalOpen(true)}
+              className="rounded-md border border-line-strong bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink transition-colors hover:bg-surface-muted whitespace-nowrap"
+            >
+              Activer la licence
+            </button>
+          </div>
+        )}
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-5 lg:p-8 no-print">
           {activeNav === 'dashboard' && (
@@ -1582,6 +1672,8 @@ export default function App() {
               onPushCloud={handlePushCloud}
               onPullCloud={handlePullCloud}
               onNotify={notify}
+              license={license}
+              onLicenseActivated={handleLicenseActivated}
             />
           )}
         </main>
@@ -1665,6 +1757,16 @@ export default function App() {
           </div>
         </form>
       </Modal>
+
+      {/* Activation Modal (pendant la période d'essai) */}
+      {license && license.status !== 'activated' && (
+        <ActivationModal
+          open={activationModalOpen}
+          onClose={() => setActivationModalOpen(false)}
+          license={license}
+          onActivated={handleLicenseActivated}
+        />
+      )}
 
       {/* Toast Notification */}
       {toast && (

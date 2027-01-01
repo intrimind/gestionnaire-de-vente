@@ -12,8 +12,10 @@ import {
 } from 'lucide-react';
 import type { LabelFormat, Product, Sale, StoreSettings } from '../types';
 import { formatPhone, hashPassword } from '../utils/format';
-import type { CloudSyncStatus } from '../lib/supabase';
+import { isSupabaseConfigured, type CloudSyncStatus } from '../lib/supabase';
+import type { LicenseState } from '../lib/license';
 import { CloudSyncCard } from './CloudSyncCard';
+import { LicenseSettingsCard } from './ActivationScreen';
 
 interface SettingsViewProps {
   settings: StoreSettings;
@@ -40,6 +42,8 @@ interface SettingsViewProps {
   onPushCloud: () => Promise<void>;
   onPullCloud: () => Promise<void>;
   onNotify: (message: string, tone?: 'ok' | 'warn' | 'danger') => void;
+  license: LicenseState | null;
+  onLicenseActivated: (nextState: LicenseState) => void;
 }
 
 export function SettingsView({
@@ -67,6 +71,8 @@ export function SettingsView({
   onPushCloud,
   onPullCloud,
   onNotify,
+  license,
+  onLicenseActivated,
 }: SettingsViewProps) {
   const [draft, setDraft] = useState<StoreSettings>({ ...settings });
   const [scanTest, setScanTest] = useState('');
@@ -413,12 +419,14 @@ export function SettingsView({
 
           <div className="rounded-lg border border-line bg-surface p-5">
             <h2 className="border-b border-line pb-3 text-sm font-semibold text-ink">
-              Données hors ligne & synchronisation
+              {isSupabaseConfigured
+                ? 'Données hors ligne & synchronisation'
+                : 'Données locales & sauvegardes'}
             </h2>
             <p className="mt-3 text-xs leading-relaxed text-ink-muted">
-              Toutes vos données sont enregistrées localement sur cet appareil pour fonctionner
-              sans coupure même sans Internet, et sauvegardées automatiquement dans le cloud dès
-              que vous êtes connecté.
+              {isSupabaseConfigured
+                ? 'Toutes vos données sont enregistrées localement sur cet appareil pour fonctionner sans coupure même sans Internet, et sauvegardées automatiquement dans le cloud dès que vous êtes connecté.'
+                : 'Toutes vos données sont enregistrées directement sur cet ordinateur pour fonctionner 100 % hors ligne. Pensez à exporter régulièrement une sauvegarde JSON sur une clé USB ou un disque externe.'}
             </p>
             <div className="mt-4 space-y-2.5">
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -533,17 +541,24 @@ export function SettingsView({
         </div>
       </form>
 
-      {/* Compte & Synchronisation cloud */}
-      <CloudSyncCard
-        userEmail={cloudUserEmail}
-        syncStatus={syncStatus}
-        lastSyncedAt={lastSyncedAt}
-        syncError={syncError}
-        onSyncNow={onSyncNow}
-        onPushCloud={onPushCloud}
-        onPullCloud={onPullCloud}
-        onNotify={onNotify}
-      />
+      {/* Compte & Synchronisation cloud (masqué en mode 100 % local / .exe) */}
+      {isSupabaseConfigured && (
+        <CloudSyncCard
+          userEmail={cloudUserEmail}
+          syncStatus={syncStatus}
+          lastSyncedAt={lastSyncedAt}
+          syncError={syncError}
+          onSyncNow={onSyncNow}
+          onPushCloud={onPushCloud}
+          onPullCloud={onPullCloud}
+          onNotify={onNotify}
+        />
+      )}
+
+      {/* Licence & activation */}
+      {license && (
+        <LicenseSettingsCard license={license} onActivated={onLicenseActivated} />
+      )}
 
       {/* Sécurité & mot de passe Gérant */}
       <section className="rounded-lg border border-line bg-surface p-5">
