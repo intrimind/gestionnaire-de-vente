@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron');
 const { execFileSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -316,6 +316,30 @@ function createWindow() {
       void shell.openExternal(url);
     }
     return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('context-menu', (_event, params) => {
+    const template = [];
+
+    if (params.isEditable) {
+      template.push(
+        { label: 'Couper', role: 'cut', enabled: params.editFlags.canCut },
+        { label: 'Copier', role: 'copy', enabled: params.editFlags.canCopy },
+        { label: 'Coller', role: 'paste', enabled: params.editFlags.canPaste },
+        { type: 'separator' },
+        { label: 'Tout sélectionner', role: 'selectAll', enabled: params.editFlags.canSelectAll }
+      );
+    } else if (params.selectionText && params.selectionText.trim().length > 0) {
+      template.push(
+        { label: 'Copier', role: 'copy' },
+        { type: 'separator' },
+        { label: 'Tout sélectionner', role: 'selectAll' }
+      );
+    }
+
+    if (template.length > 0 && mainWindow) {
+      Menu.buildFromTemplate(template).popup({ window: mainWindow });
+    }
   });
 
   const indexPath = path.join(__dirname, '..', 'dist', 'index.html');
