@@ -13,6 +13,7 @@ import {
 import type { LabelFormat, Product, Sale, StoreSettings } from '../types';
 import { formatPhone, hashPassword } from '../utils/format';
 import { isSupabaseConfigured, type CloudSyncStatus } from '../lib/supabase';
+import { IS_DEMO_MODE, IS_DESKTOP_MODE } from '../lib/appMode';
 import type { LicenseState } from '../lib/license';
 import { CloudSyncCard } from './CloudSyncCard';
 import { LicenseSettingsCard } from './ActivationScreen';
@@ -419,14 +420,18 @@ export function SettingsView({
 
           <div className="rounded-lg border border-line bg-surface p-5">
             <h2 className="border-b border-line pb-3 text-sm font-semibold text-ink">
-              {isSupabaseConfigured
-                ? 'Données hors ligne & synchronisation'
-                : 'Données locales & sauvegardes'}
+              {IS_DEMO_MODE
+                ? 'Mode démonstration (bac à sable)'
+                : isSupabaseConfigured && !IS_DESKTOP_MODE
+                  ? 'Données hors ligne & synchronisation'
+                  : 'Données locales & sauvegardes'}
             </h2>
             <p className="mt-3 text-xs leading-relaxed text-ink-muted">
-              {isSupabaseConfigured
-                ? 'Toutes vos données sont enregistrées localement sur cet appareil pour fonctionner sans coupure même sans Internet, et sauvegardées automatiquement dans le cloud dès que vous êtes connecté.'
-                : 'Toutes vos données sont enregistrées directement sur cet ordinateur pour fonctionner 100 % hors ligne. Pensez à exporter régulièrement une sauvegarde JSON sur une clé USB ou un disque externe.'}
+              {IS_DEMO_MODE
+                ? 'Vous testez la version de démonstration : les modifications sont effacées automatiquement au rechargement de la page, et les sauvegardes/exports sont désactivés.'
+                : isSupabaseConfigured && !IS_DESKTOP_MODE
+                  ? 'Toutes vos données sont enregistrées localement sur cet appareil pour fonctionner sans coupure même sans Internet, et sauvegardées automatiquement dans le cloud dès que vous êtes connecté.'
+                  : 'Toutes vos données sont enregistrées directement sur cet ordinateur pour fonctionner 100 % hors ligne. Pensez à exporter régulièrement une sauvegarde JSON sur une clé USB ou un disque externe.'}
             </p>
             <div className="mt-4 space-y-2.5">
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -541,8 +546,8 @@ export function SettingsView({
         </div>
       </form>
 
-      {/* Compte & Synchronisation cloud (masqué en mode 100 % local / .exe) */}
-      {isSupabaseConfigured && (
+      {/* Compte & Synchronisation cloud (uniquement hors mode desktop 100 % local et hors démo) */}
+      {isSupabaseConfigured && !IS_DESKTOP_MODE && !IS_DEMO_MODE && (
         <CloudSyncCard
           userEmail={cloudUserEmail}
           syncStatus={syncStatus}
@@ -555,8 +560,8 @@ export function SettingsView({
         />
       )}
 
-      {/* Licence & activation */}
-      {license && (
+      {/* Licence & activation (uniquement sur la version Windows .exe) */}
+      {IS_DESKTOP_MODE && license && (
         <LicenseSettingsCard license={license} onActivated={onLicenseActivated} />
       )}
 

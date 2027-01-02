@@ -1,4 +1,5 @@
 import type { OrderStatus, PaymentMethod, PurchaseOrderStatus } from '../types';
+import { emitDemoBlocked, IS_DEMO_MODE } from '../lib/appMode';
 
 export function formatDZD(amount: number, showDecimal = false): string {
   const safe = Number.isFinite(amount) ? amount : 0;
@@ -310,6 +311,10 @@ export function purchaseOrderStatusTone(status: PurchaseOrderStatus): string {
 }
 
 export function exportToCsv(filename: string, headers: string[], rows: (string | number)[][]): void {
+  if (IS_DEMO_MODE) {
+    emitDemoBlocked('L’export CSV est désactivé en mode démonstration.');
+    return;
+  }
   const escapeCell = (val: string | number) => {
     const str = String(val ?? '');
     if (/[;"\n\r]/.test(str)) {

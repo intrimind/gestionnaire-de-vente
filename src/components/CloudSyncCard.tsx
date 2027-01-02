@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Cloud, CloudDownload, CloudUpload, LogOut, RefreshCw } from 'lucide-react';
 import { isSupabaseConfigured, supabase, type CloudSyncStatus } from '../lib/supabase';
+import { IS_WEB_MODE } from '../lib/appMode';
 import { formatDateTime } from '../utils/format';
 
 interface CloudSyncCardProps {
@@ -139,36 +140,38 @@ export function CloudSyncCard({
         </div>
       ) : !userEmail ? (
         <form onSubmit={handleAuthSubmit} className="mt-4 max-w-md space-y-4">
-          <div className="inline-flex rounded-md border border-line bg-canvas p-1">
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('login');
-                setAuthError('');
-              }}
-              className={`rounded px-3 py-1.5 text-xs font-medium ${
-                authMode === 'login'
-                  ? 'bg-seg-active text-seg-active-ink'
-                  : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              Se connecter
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('signup');
-                setAuthError('');
-              }}
-              className={`rounded px-3 py-1.5 text-xs font-medium ${
-                authMode === 'signup'
-                  ? 'bg-seg-active text-seg-active-ink'
-                  : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              Créer le compte magasin
-            </button>
-          </div>
+          {!IS_WEB_MODE && (
+            <div className="inline-flex rounded-md border border-line bg-canvas p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('login');
+                  setAuthError('');
+                }}
+                className={`rounded px-3 py-1.5 text-xs font-medium ${
+                  authMode === 'login'
+                    ? 'bg-seg-active text-seg-active-ink'
+                    : 'text-ink-muted hover:text-ink'
+                }`}
+              >
+                Se connecter
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('signup');
+                  setAuthError('');
+                }}
+                className={`rounded px-3 py-1.5 text-xs font-medium ${
+                  authMode === 'signup'
+                    ? 'bg-seg-active text-seg-active-ink'
+                    : 'text-ink-muted hover:text-ink'
+                }`}
+              >
+                Créer le compte magasin
+              </button>
+            </div>
+          )}
 
           <div className="space-y-3">
             <div>

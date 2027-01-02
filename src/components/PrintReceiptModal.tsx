@@ -2,6 +2,7 @@ import { Printer, X } from 'lucide-react';
 import type { Sale, StoreSettings } from '../types';
 import { formatDateTime, formatDZD, formatPhone, paymentMethodLabel } from '../utils/format';
 import { BarcodeSvg } from './BarcodeSvg';
+import { DemoWatermark } from './DemoWatermark';
 
 interface PrintReceiptModalProps {
   sale: Sale | null;
@@ -45,8 +46,9 @@ export function PrintReceiptModal({ sale, settings, onClose }: PrintReceiptModal
         <div className="flex justify-center overflow-y-auto p-6 print:block print:overflow-visible print:p-0">
           {/* Paper ticket stays pure white for realistic print output */}
           <div
-            className={`print-area mx-auto ${widthClass} rounded-sm border border-line-strong bg-white p-5 font-mono text-[11px] leading-relaxed text-[#111111]`}
+            className={`print-area relative mx-auto ${widthClass} rounded-sm border border-line-strong bg-white p-5 font-mono text-[11px] leading-relaxed text-[#111111]`}
           >
+            <DemoWatermark />
             <div className="text-center">
               <div className="font-display text-2xl font-semibold tracking-tight text-[#111111]">
                 {settings.storeName}

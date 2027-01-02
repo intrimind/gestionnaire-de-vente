@@ -76,6 +76,14 @@ import {
 } from './lib/supabase';
 import { loadLicenseState, type LicenseState } from './lib/license';
 import { ActivationModal, ActivationScreen } from './components/ActivationScreen';
+import {
+  DEMO_BLOCKED_EVENT,
+  DESKTOP_DOWNLOAD_URL,
+  IS_DEMO_MODE,
+  IS_DESKTOP_MODE,
+  IS_WEB_MODE,
+} from './lib/appMode';
+import { WebAuthGate } from './components/WebAuthGate';
 
 const STORAGE_KEY = 'decor-home-state-v1';
 const UPDATED_AT_KEY = 'decor-home-updated-at-v1';
@@ -135,6 +143,7 @@ function mergeWithInitialState(parsed: Partial<AppState>): AppState {
 }
 
 function loadInitialState(): AppState {
+  if (IS_DEMO_MODE) return INITIAL_STATE;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return INITIAL_STATE;
@@ -184,6 +193,7 @@ export default function App() {
 
   const [cloudUserId, setCloudUserId] = useState<string | null>(null);
   const [cloudUserEmail, setCloudUserEmail] = useState<string | null>(null);
+  const [authChecked, setAuthChecked] = useState<boolean>(() => !IS_WEB_MODE || !supabase);
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('idle');
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => loadInitialLastSyncedAt());
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -197,6 +207,7 @@ export default function App() {
   stateRef.current = state;
 
   useEffect(() => {
+    if (IS_DEMO_MODE) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       if (hasMountedRef.current && !skipNextPushRef.current) {
@@ -235,6 +246,7 @@ export default function App() {
   }, [activeNav]);
 
   useEffect(() => {
+    if (!IS_DESKTOP_MODE) return;
     let active = true;
     const refreshLicense = () => {
       void loadLicenseState().then((next) => {
@@ -258,6 +270,16 @@ export default function App() {
       setToast((curr) => (curr && curr.id === id ? null : curr));
     }, 3200);
   }, []);
+
+  useEffect(() => {
+    if (!IS_DEMO_MODE) return;
+    const handleBlocked = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      notify(detail || 'Action désactivée en mode démonstration.', 'warn');
+    };
+    window.addEventListener(DEMO_BLOCKED_EVENT, handleBlocked);
+    return () => window.removeEventListener(DEMO_BLOCKED_EVENT, handleBlocked);
+  }, [notify]);
 
   const formatSyncErr = (err: unknown): string => {
     let rawMessage = '';
@@ -393,10 +415,17 @@ export default function App() {
     document.title = name ? `${name} — Gestion` : 'Gestion Boutique';
   }, [state.settings.storeName]);
 
-  // Track Supabase Auth session
+  // Track Supabase Auth session (désactivé en mode desktop local et mode démo)
   useEffect(() => {
+    if (IS_DESKTOP_MODE || IS_DEMO_MODE) {
+      setAuthChecked(true);
+      return;
+    }
     const client = supabase;
-    if (!client) return;
+    if (!client) {
+      setAuthChecked(true);
+      return;
+    }
     let mounted = true;
 
     void client.auth.getSession().then(({ data }) => {
@@ -404,6 +433,7 @@ export default function App() {
       const user = data.session?.user ?? null;
       setCloudUserId(user?.id ?? null);
       setCloudUserEmail(user?.email ?? null);
+      setAuthChecked(true);
       if (user) {
         void handleSyncNow(user.id, true);
       }
@@ -414,6 +444,7 @@ export default function App() {
       const user = session?.user ?? null;
       setCloudUserId(user?.id ?? null);
       setCloudUserEmail(user?.email ?? null);
+      setAuthChecked(true);
       if (user) {
         void handleSyncNow(user.id, true);
       } else {
@@ -455,7 +486,7 @@ export default function App() {
       skipNextPushRef.current = false;
       return;
     }
-    if (!cloudUserId || !supabase) return;
+    if (IS_DESKTOP_MODE || IS_DEMO_MODE || !cloudUserId || !supabase) return;
     if (!navigator.onLine) {
       setSyncStatus('offline');
       return;
@@ -1222,6 +1253,10 @@ export default function App() {
   };
 
   const handleExportBackup = () => {
+    if (IS_DEMO_MODE) {
+      notify('Sauvegarde JSON désactivée en mode démonstration.', 'warn');
+      return;
+    }
     try {
       const payload = JSON.stringify(
         {
@@ -1251,6 +1286,10 @@ export default function App() {
   };
 
   const handleImportBackup = (file: File) => {
+    if (IS_DEMO_MODE) {
+      notify('Restauration JSON désactivée en mode démonstration.', 'warn');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       try {
@@ -1409,7 +1448,38 @@ export default function App() {
     [notify]
   );
 
-  if (license && license.status === 'expired') {
+  if (IS_WEB_MODE && !authChecked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas px-4 text-xs text-ink-muted">
+        Vérification de la session…
+      </div>
+    );
+  }
+
+  if (IS_WEB_MODE && !cloudUserId) {
+    return (
+      <>
+        <WebAuthGate storeName={state.settings.storeName} onNotify={notify} />
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className={`fixed bottom-5 right-5 z-50 rounded-md border px-4 py-2.5 text-xs font-medium text-white no-print ${
+              toast.tone === 'danger'
+                ? 'border-[#B94A4A] bg-[#8F3535]'
+                : toast.tone === 'warn'
+                  ? 'border-[#A67834] bg-[#7D5822]'
+                  : 'border-[#3B7A65] bg-[#243831]'
+            }`}
+          >
+            {toast.message}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  if (IS_DESKTOP_MODE && license && license.status === 'expired') {
     return (
       <>
         <ActivationScreen
@@ -1514,7 +1584,24 @@ export default function App() {
           </div>
         </header>
 
-        {license && license.status === 'trial' && (
+        {IS_DEMO_MODE && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warn/40 bg-warn/10 px-5 py-2 text-xs text-warn lg:px-8 no-print">
+            <span>
+              <strong className="font-semibold text-ink">Mode démonstration (bac à sable)</strong>{' '}
+              — les données sont effacées au rechargement, sans export ni ticket valable.
+            </span>
+            <a
+              href={DESKTOP_DOWNLOAD_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-md bg-accent px-3 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-accent-hover whitespace-nowrap"
+            >
+              Télécharger Windows (.exe — essai 15 j)
+            </a>
+          </div>
+        )}
+
+        {IS_DESKTOP_MODE && license && license.status === 'trial' && (
           <div
             className={`flex flex-wrap items-center justify-between gap-2 border-b px-5 py-2 text-xs lg:px-8 no-print ${
               license.daysRemaining <= 3
@@ -1758,8 +1845,8 @@ export default function App() {
         </form>
       </Modal>
 
-      {/* Activation Modal (pendant la période d'essai) */}
-      {license && license.status !== 'activated' && (
+      {/* Activation Modal (pendant la période d'essai sur la version Windows .exe) */}
+      {IS_DESKTOP_MODE && license && license.status !== 'activated' && (
         <ActivationModal
           open={activationModalOpen}
           onClose={() => setActivationModalOpen(false)}

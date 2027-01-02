@@ -3,6 +3,7 @@ import { Printer, X } from 'lucide-react';
 import type { LabelFormat, Product, StoreSettings } from '../types';
 import { formatDZD } from '../utils/format';
 import { BarcodeSvg } from './BarcodeSvg';
+import { DemoWatermark } from './DemoWatermark';
 
 interface PrintLabelModalProps {
   product: Product | null;
@@ -236,8 +237,9 @@ export function PrintLabelModal({
               {Array.from({ length: labelCount }).map((_, idx) => (
                 <div
                   key={idx}
-                  className={`flex flex-col justify-between overflow-hidden rounded border border-dashed border-[#888F96] bg-white text-black print:rounded-none print:border-none print:break-after-page print:last:break-after-auto ${meta.sizeClass} ${meta.printClass}`}
+                  className={`relative flex flex-col justify-between overflow-hidden rounded border border-dashed border-[#888F96] bg-white text-black print:rounded-none print:border-none print:break-after-page print:last:break-after-auto ${meta.sizeClass} ${meta.printClass}`}
                 >
+                  <DemoWatermark compact />
                   <div className="shrink-0">
                     <div className="flex items-baseline justify-between gap-1.5">
                       {showStore && (
