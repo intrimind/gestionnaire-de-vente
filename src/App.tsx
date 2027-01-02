@@ -1596,7 +1596,7 @@ export default function App() {
               rel="noopener noreferrer"
               className="rounded-md bg-accent px-3 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-accent-hover whitespace-nowrap"
             >
-              Télécharger Windows (.exe — essai 15 j)
+              Télécharger version Windows (.exe — essai 15 j)
             </a>
           </div>
         )}
